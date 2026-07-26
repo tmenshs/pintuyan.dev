@@ -797,14 +797,26 @@ function wpPause(){
   fetch(CONFIG.APPS_SCRIPT_URL, {
     method: 'POST',
     body: JSON.stringify({ action: 'pauseWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
-  }).then(function(){ loadFeed(); });
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if (!res.success) { alert(res.error || 'Could not pause.'); return; }
+      loadFeed();
+    })
+    .catch(function(){ alert('Could not reach the server.'); });
 }
 
 function wpResume(){
   fetch(CONFIG.APPS_SCRIPT_URL, {
     method: 'POST',
     body: JSON.stringify({ action: 'resumeWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
-  }).then(function(){ loadFeed(); });
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if (!res.success) { alert(res.error || 'Could not resume.'); return; }
+      loadFeed();
+    })
+    .catch(function(){ alert('Could not reach the server.'); });
 }
 
 function wpStop(){
