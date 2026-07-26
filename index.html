@@ -105,6 +105,20 @@
   .wp-btn-resume{ background:#b8935a; color:#1c1a17; }
   .wp-btn-stop{ background:#8a3324; color:#fff; }
 
+  /* GROUP WATCH PARTY BANNER — NEW (mirrors #wp-banner styling) */
+  #gp-banner{ max-width:560px; margin:0 auto 10px; padding:0 26px; }
+  #gp-banner .wp-live{ color:#7aa8e2; }
+  #gp-banner .wp-dot{ background:#7aa8e2; }
+  #gp-share-box{
+    padding:9px 16px 14px; text-align:center;
+  }
+  #gp-share-box .label{ font-size:9px; color:#8a8478; display:block; margin-bottom:6px; }
+  #gp-share-link{
+    font-size:12px; color:#e8dfce; background:#26221d; border:1px solid rgba(184,147,90,0.4);
+    border-radius:6px; padding:8px 10px; word-break:break-all; cursor:pointer;
+  }
+  #gp-share-link:hover{ border-color:var(--gold); }
+
   /* FEED */
   #feed{ max-width:560px; margin:0 auto; padding:10px 26px 0; }
   .empty{ text-align:center; color:var(--muted); font-size:17px; padding:80px 20px; line-height:1.9; }
@@ -274,6 +288,32 @@
   </div>
 </div>
 
+<!-- GROUP WATCH PARTY — NEW: only shown when ?watch=CODE is in the URL and matches an active party -->
+<div id="gp-banner" style="display:none;">
+  <div class="wp-card">
+    <div class="wp-hdr">
+      <div class="wp-live"><span class="wp-dot"></span><span id="gp-status-text">Group Watch &mdash; Live</span></div>
+    </div>
+    <div class="wp-video-wrap">
+      <div id="gp-player-mount"></div>
+    </div>
+    <div class="wp-note">You're watching this group's shared video</div>
+    <div id="gp-share-box">
+      <span class="label">Share this link with your group</span>
+      <div id="gp-share-link" onclick="gpCopyLink()"></div>
+    </div>
+    <!-- Admin controls: only shown to the author who started it (unlocked + this session started it) -->
+    <div class="wp-admin-controls" id="gp-admin-controls" style="display:none;">
+      <button class="wp-admin-btn wp-btn-pause" id="gp-pause-btn" onclick="gpPauseParty()">Pause</button>
+      <button class="wp-admin-btn wp-btn-resume" id="gp-resume-btn" style="display:none;" onclick="gpResumeParty()">Resume</button>
+      <button class="wp-admin-btn wp-btn-stop" onclick="gpStopParty()">End Party</button>
+    </div>
+    <div class="wp-admin-controls" id="gp-restart-row" style="display:none;">
+      <button class="wp-admin-btn" style="background:#6b4a1f; color:#fff;" onclick="gpRestartParty()">⟲ Restart to 0:00 (Emergency)</button>
+    </div>
+  </div>
+</div>
+
 <div id="feed">
   <div class="empty" id="empty-state">
     <span class="label">Nothing posted yet</span>
@@ -329,6 +369,13 @@
         <input type="checkbox" id="p-watchparty">
         <label for="p-watchparty" class="label">Also start a Watch Party with this link</label>
       </div>
+
+      <!-- GROUP WATCH PARTY — NEW: separate checkbox, only shown when the pasted link is YouTube -->
+      <div class="toggle-row" id="p-groupparty-row" style="display:none;">
+        <input type="checkbox" id="p-groupparty">
+        <label for="p-groupparty" class="label">Also start a Group Watch Party (shareable link, own group only)</label>
+      </div>
+
       <div class="field" id="p-startoffset-row" style="display:none;">
         <span class="label">Start at (optional, mm:ss)</span>
         <input type="text" id="p-startoffset" placeholder="0:00">
@@ -342,6 +389,9 @@
       <button class="btn-submit" id="post-btn" onclick="submitPost()">Publish Update</button>
       <div class="msg-line err" id="post-err"></div>
       <div class="msg-line ok" id="post-ok">Posted. Thank you.</div>
+
+      <!-- GROUP WATCH PARTY — NEW: shows the shareable link right after a group party is started -->
+      <div class="msg-line ok" id="post-gp-link" style="display:none; word-break:break-all;"></div>
     </div>
   </div>
 </div>
@@ -409,6 +459,7 @@ function checkGate(){
         openPost();
         renderFeed(currentPosts); // refresh so delete buttons appear
         wpRefreshAdminControlsVisibility();
+        gpRefreshAdminControlsVisibility(); // NEW
       } else {
         errEl.textContent = (res && res.error) ? res.error : 'Incorrect password.';
         errEl.style.display = 'block';
@@ -427,6 +478,7 @@ function openPost(){
   document.getElementById('post-backdrop').classList.add('on');
   document.getElementById('post-err').style.display = 'none';
   document.getElementById('post-ok').style.display = 'none';
+  document.getElementById('post-gp-link').style.display = 'none'; // NEW
 }
 function closePost(){ document.getElementById('post-backdrop').classList.remove('on'); }
 
@@ -503,18 +555,29 @@ function parseTimeToSeconds(str){
   return seconds;
 }
 
-// WATCH PARTY: show the checkbox only when the pasted link is YouTube
+// WATCH PARTY: show the checkboxes only when the pasted link is YouTube
 document.getElementById('p-video').addEventListener('input', function(){
   var row = document.getElementById('p-watchparty-row');
+  var gpRow = document.getElementById('p-groupparty-row'); // NEW
   var isYouTube = !!extractYouTubeId(this.value.trim());
   row.style.display = isYouTube ? 'flex' : 'none';
+  gpRow.style.display = isYouTube ? 'flex' : 'none'; // NEW
   if (!isYouTube) {
     document.getElementById('p-watchparty').checked = false;
+    document.getElementById('p-groupparty').checked = false; // NEW
     document.getElementById('p-startoffset-row').style.display = 'none';
   }
 });
 document.getElementById('p-watchparty').addEventListener('change', function(){
-  document.getElementById('p-startoffset-row').style.display = this.checked ? 'block' : 'none';
+  var startOffsetRow = document.getElementById('p-startoffset-row');
+  var gpChecked = document.getElementById('p-groupparty').checked; // NEW
+  startOffsetRow.style.display = (this.checked || gpChecked) ? 'block' : 'none'; // NEW: either checkbox shows it
+});
+// NEW — Group Watch Party checkbox also reveals the start-offset field
+document.getElementById('p-groupparty').addEventListener('change', function(){
+  var startOffsetRow = document.getElementById('p-startoffset-row');
+  var wpChecked = document.getElementById('p-watchparty').checked;
+  startOffsetRow.style.display = (this.checked || wpChecked) ? 'block' : 'none';
 });
 
 function submitPost(){
@@ -522,11 +585,14 @@ function submitPost(){
   var linkUrl = document.getElementById('p-video').value.trim();
   var urgent = document.getElementById('p-urgent').checked;
   var startParty = document.getElementById('p-watchparty').checked;
+  var startGroupParty = document.getElementById('p-groupparty').checked; // NEW
   var startOffsetSeconds = parseTimeToSeconds(document.getElementById('p-startoffset').value);
   var errEl = document.getElementById('post-err');
   var okEl = document.getElementById('post-ok');
+  var gpLinkEl = document.getElementById('post-gp-link'); // NEW
   var btn = document.getElementById('post-btn');
   errEl.style.display = 'none'; okEl.style.display = 'none';
+  gpLinkEl.style.display = 'none'; // NEW
 
   if (!message) { errEl.textContent = 'Please write a message.'; errEl.style.display='block'; return; }
   if (linkUrl && !isValidUrl(linkUrl)) {
@@ -564,20 +630,57 @@ function submitPost(){
       }).then(function(){ return postRes; });
     }
     return postRes;
+  }).then(function(postRes){
+    // NEW — if Group Watch Party checkbox was checked, start one and remember the returned ID
+    if (postRes && postRes.success && startGroupParty) {
+      return fetch(CONFIG.APPS_SCRIPT_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'startGroupParty',
+          password: sessionStorage.getItem('bulletin_pass') || '',
+          videoUrl: linkUrl,
+          startOffsetSeconds: startOffsetSeconds
+        })
+      })
+        .then(function(r){ return r.json(); })
+        .then(function(gpRes){
+          postRes._groupPartyResult = gpRes; // NEW: stash it for the next .then()
+          return postRes;
+        });
+    }
+    return postRes;
   }).then(function(res){
     btn.disabled = false; btn.textContent = 'Publish Update';
     if (res && res.success) {
       okEl.style.display = 'block';
+
+      // NEW — show the shareable Group Watch Party link if one was started
+      if (res._groupPartyResult) {
+        if (res._groupPartyResult.success && res._groupPartyResult.id) {
+          var shareUrl = window.location.origin + window.location.pathname + '?watch=' + res._groupPartyResult.id;
+          gpLinkEl.textContent = 'Group Watch Party started! Share link: ' + shareUrl;
+          gpLinkEl.style.display = 'block';
+        } else {
+          errEl.textContent = (res._groupPartyResult.error) ? ('Group Watch Party: ' + res._groupPartyResult.error) : 'Could not start Group Watch Party.';
+          errEl.style.display = 'block';
+        }
+      }
+
       document.getElementById('p-message').value = '';
       document.getElementById('p-video').value = '';
       document.getElementById('p-urgent').checked = false;
       document.getElementById('p-watchparty').checked = false;
+      document.getElementById('p-groupparty').checked = false; // NEW
       document.getElementById('p-watchparty-row').style.display = 'none';
+      document.getElementById('p-groupparty-row').style.display = 'none'; // NEW
       document.getElementById('p-startoffset-row').style.display = 'none';
       document.getElementById('p-startoffset').value = '';
       onPhotoPick({ files: [] });
       loadFeed();
-      setTimeout(closePost, 900);
+      // NEW — keep the modal open a bit longer if we need to show the share link
+      if (!res._groupPartyResult) {
+        setTimeout(closePost, 900);
+      }
     } else {
       sessionStorage.removeItem('bulletin_unlocked');
       errEl.textContent = (res && res.error) ? res.error : 'Something went wrong. Please try again.';
@@ -702,12 +805,24 @@ function isSafeCloudinaryUrl(url){
   return /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_\-./]+$/.test(url);
 }
 
+// NEW — reads ?watch=CODE from the current page URL
+function getGroupWatchIdFromUrl(){
+  var params = new URLSearchParams(window.location.search);
+  return params.get('watch') || '';
+}
+var currentGroupWatchId = getGroupWatchIdFromUrl(); // NEW
+
 // ── FEED LOADER (also pulls Watch Party state) ─────────────
 var lastFeedSignature = '';
 
 function loadFeed(){
   if (CONFIG.APPS_SCRIPT_URL.indexOf('PASTE_YOUR') === 0) return;
-  fetch(CONFIG.APPS_SCRIPT_URL)
+  // NEW — append ?watch=CODE to the fetch URL if present, so the backend returns that party's state
+  var fetchUrl = CONFIG.APPS_SCRIPT_URL;
+  if (currentGroupWatchId) {
+    fetchUrl += (fetchUrl.indexOf('?') === -1 ? '?' : '&') + 'watch=' + encodeURIComponent(currentGroupWatchId);
+  }
+  fetch(fetchUrl)
     .then(function(r){ return r.json(); })
     .then(function(data){
       var posts = data.posts || [];
@@ -717,6 +832,7 @@ function loadFeed(){
         renderFeed(posts);
       }
       wpApplyState(data.watchParty || { active:false });
+      gpApplyState(data.groupWatchParty || { active:false }); // NEW
     })
     .catch(function(){ /* fail quietly, keep empty state */ });
 }
@@ -797,14 +913,26 @@ function wpPause(){
   fetch(CONFIG.APPS_SCRIPT_URL, {
     method: 'POST',
     body: JSON.stringify({ action: 'pauseWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
-  }).then(function(){ loadFeed(); });
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if (!res.success) { alert(res.error || 'Could not pause.'); return; }
+      loadFeed();
+    })
+    .catch(function(){ alert('Could not reach the server.'); });
 }
 
 function wpResume(){
   fetch(CONFIG.APPS_SCRIPT_URL, {
     method: 'POST',
     body: JSON.stringify({ action: 'resumeWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
-  }).then(function(){ loadFeed(); });
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if (!res.success) { alert(res.error || 'Could not resume.'); return; }
+      loadFeed();
+    })
+    .catch(function(){ alert('Could not reach the server.'); });
 }
 
 function wpStop(){
@@ -820,6 +948,129 @@ function wpRestartFromZero(){
   fetch(CONFIG.APPS_SCRIPT_URL, {
     method: 'POST',
     body: JSON.stringify({ action: 'restartWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
+  }).then(function(){ loadFeed(); });
+}
+
+// ── GROUP WATCH PARTY — NEW (ID-based, mirrors Watch Party logic, fully separate) ──
+var gpPlayer = null;
+var gpPlayerReady = false;
+var gpLastKnownState = null;
+
+function gpCreatePlayer(videoId, startSeconds){
+  var mount = document.getElementById('gp-player-mount');
+  mount.innerHTML = '<div id="gp-player"></div>';
+  gpPlayer = new YT.Player('gp-player', {
+    videoId: videoId,
+    playerVars: { autoplay: 1, start: Math.floor(startSeconds || 0), playsinline: 1 },
+    events: {
+      onReady: function(ev){
+        gpPlayerReady = true;
+        ev.target.playVideo();
+      }
+    }
+  });
+}
+
+function gpRefreshAdminControlsVisibility(){
+  var controls = document.getElementById('gp-admin-controls');
+  var restartRow = document.getElementById('gp-restart-row');
+  var unlocked = sessionStorage.getItem('bulletin_unlocked') === '1';
+  var partyActive = gpLastKnownState && gpLastKnownState.active;
+  controls.style.display = (unlocked && partyActive) ? 'flex' : 'none';
+  restartRow.style.display = (unlocked && partyActive) ? 'flex' : 'none';
+}
+
+function gpApplyState(state){
+  var banner = document.getElementById('gp-banner');
+  var statusText = document.getElementById('gp-status-text');
+  var pauseBtn = document.getElementById('gp-pause-btn');
+  var resumeBtn = document.getElementById('gp-resume-btn');
+  var shareLinkEl = document.getElementById('gp-share-link');
+
+  if (!currentGroupWatchId || !state.active) {
+    banner.style.display = 'none';
+    if (gpPlayer) { gpPlayer.destroy(); gpPlayer = null; gpPlayerReady = false; }
+    gpLastKnownState = state;
+    gpRefreshAdminControlsVisibility();
+    return;
+  }
+
+  banner.style.display = 'block';
+  statusText.textContent = state.isPaused ? 'Group Watch \u2014 Paused' : 'Group Watch \u2014 Live';
+  pauseBtn.style.display = state.isPaused ? 'none' : 'block';
+  resumeBtn.style.display = state.isPaused ? 'block' : 'none';
+  shareLinkEl.textContent = window.location.origin + window.location.pathname + '?watch=' + currentGroupWatchId;
+  gpRefreshAdminControlsVisibility();
+
+  if (!gpPlayer && typeof YT !== 'undefined' && YT.Player) {
+    gpCreatePlayer(state.videoId, state.currentTime);
+    gpLastKnownState = state;
+    return;
+  }
+  if (gpPlayer && gpPlayerReady) {
+    var wasPaused = gpLastKnownState ? gpLastKnownState.isPaused : false;
+    if (state.isPaused !== wasPaused) {
+      state.isPaused ? gpPlayer.pauseVideo() : gpPlayer.playVideo();
+    }
+    var localTime = gpPlayer.getCurrentTime ? gpPlayer.getCurrentTime() : 0;
+    if (Math.abs(localTime - state.currentTime) > 4) {
+      gpPlayer.seekTo(state.currentTime, true);
+    }
+  }
+  gpLastKnownState = state;
+}
+
+function gpCopyLink(){
+  var link = document.getElementById('gp-share-link').textContent;
+  if (!link) return;
+  navigator.clipboard.writeText(link).then(function(){
+    alert('Link copied!');
+  }).catch(function(){ /* clipboard not available, ignore */ });
+}
+
+function gpPauseParty(){
+  if (!currentGroupWatchId) return;
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'pauseGroupParty', password: sessionStorage.getItem('bulletin_pass') || '', id: currentGroupWatchId })
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if (!res.success) { alert(res.error || 'Could not pause.'); return; }
+      loadFeed();
+    })
+    .catch(function(){ alert('Could not reach the server.'); });
+}
+
+function gpResumeParty(){
+  if (!currentGroupWatchId) return;
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'resumeGroupParty', password: sessionStorage.getItem('bulletin_pass') || '', id: currentGroupWatchId })
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if (!res.success) { alert(res.error || 'Could not resume.'); return; }
+      loadFeed();
+    })
+    .catch(function(){ alert('Could not reach the server.'); });
+}
+
+function gpStopParty(){
+  if (!currentGroupWatchId) return;
+  if (!confirm('End this Group Watch Party?')) return;
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'stopGroupParty', password: sessionStorage.getItem('bulletin_pass') || '', id: currentGroupWatchId })
+  }).then(function(){ loadFeed(); });
+}
+
+function gpRestartParty(){
+  if (!currentGroupWatchId) return;
+  if (!confirm('Restart this Group Watch Party video to 0:00?')) return;
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'restartGroupParty', password: sessionStorage.getItem('bulletin_pass') || '', id: currentGroupWatchId })
   }).then(function(){ loadFeed(); });
 }
 
