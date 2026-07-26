@@ -38,7 +38,7 @@
   }
   .site-hdr .brand{ display:flex; align-items:center; gap:10px; }
   .site-hdr .brand img{
-    width:30px; height:30px; border-radius:50%; object-fit:cover;
+    width:75px; height:45px; border-radius:50%; object-fit:cover;
     border:1px solid var(--gold);
   }
   .site-hdr .brand-text{ line-height:1.2; }
@@ -94,6 +94,16 @@
   .wp-video-wrap{ position:relative; aspect-ratio:16/9; background:#000; }
   #wp-player-mount, #wp-player{ width:100%; height:100%; border:none; }
   .wp-note{ padding:9px 16px; font-size:11px; color:#c9c2b6; text-align:center; }
+  .wp-admin-controls{
+    display:flex; gap:8px; padding:0 16px 12px;
+  }
+  .wp-admin-btn{
+    flex:1; border:none; border-radius:6px; padding:8px 10px; font-size:11px;
+    font-weight:600; letter-spacing:1px; cursor:pointer; text-transform:uppercase;
+  }
+  .wp-btn-pause{ background:#3a352d; color:#f1ede4; }
+  .wp-btn-resume{ background:#b8935a; color:#1c1a17; }
+  .wp-btn-stop{ background:#8a3324; color:#fff; }
 
   /* FEED */
   #feed{ max-width:560px; margin:0 auto; padding:10px 26px 0; }
@@ -115,7 +125,7 @@
   .hairline{ height:1px; background:var(--hairline); }
 
   .post-meta{ display:flex; align-items:center; gap:10px; margin-bottom:14px; }
-  .post-time{ font-size:10.5px; color:var(--muted); letter-spacing:2px; }
+  .post-time{ font-size:10.5px; color:var(--muted); letter-spacing:2px; flex:1; }
   .seal{
     width:30px; height:30px; border-radius:50%;
     border:1px solid var(--urgent);
@@ -143,6 +153,13 @@
   }
   .post-link:hover{ color:var(--urgent); border-color:var(--urgent); }
   .post-link .ico{ flex-shrink:0; font-size:14px; }
+
+  .post-delete{
+    background:none; border:none; cursor:pointer; color:var(--muted);
+    font-size:11px; letter-spacing:1px; padding:4px 8px; border-radius:4px;
+    transition:background 0.2s ease, color 0.2s ease;
+  }
+  .post-delete:hover{ background:#f3e2df; color:var(--urgent); }
 
   /* MODAL */
   .backdrop{ display:none; position:fixed; inset:0; background:rgba(43,38,32,0.35); z-index:200; }
@@ -239,12 +256,18 @@
 <div id="wp-banner" style="display:none;">
   <div class="wp-card">
     <div class="wp-hdr">
-      <div class="wp-live"><span class="wp-dot"></span>Watch Party Live</div>
+      <div class="wp-live"><span class="wp-dot"></span><span id="wp-status-text">Watching Live</span></div>
     </div>
     <div class="wp-video-wrap">
       <div id="wp-player-mount"></div>
     </div>
     <div class="wp-note">Playing together with everyone here right now</div>
+    <!-- Admin controls: only shown once unlocked with the password -->
+    <div class="wp-admin-controls" id="wp-admin-controls" style="display:none;">
+      <button class="wp-admin-btn wp-btn-pause" id="wp-pause-btn" onclick="wpPause()">Pause</button>
+      <button class="wp-admin-btn wp-btn-resume" id="wp-resume-btn" style="display:none;" onclick="wpResume()">Resume</button>
+      <button class="wp-admin-btn wp-btn-stop" onclick="wpStop()">End Party</button>
+    </div>
   </div>
 </div>
 
@@ -298,16 +321,19 @@
         <div class="hint">Works with YouTube/Vimeo links (embeds the video), direct image links (shows the picture), or any other link (shows as a tappable link).</div>
       </div>
 
-      <div class="toggle-row">
-        <input type="checkbox" id="p-urgent">
-        <label for="p-urgent" class="label">Mark as urgent</label>
-      </div>
-
-      <!-- WATCH PARTY: only makes sense with a YouTube link, so it's tucked
-           right under the link field. JS shows/hides it based on the link. -->
+      <!-- WATCH PARTY: only shown when the pasted link is a YouTube link -->
       <div class="toggle-row" id="p-watchparty-row" style="display:none;">
         <input type="checkbox" id="p-watchparty">
         <label for="p-watchparty" class="label">Also start a Watch Party with this link</label>
+      </div>
+      <div class="field" id="p-startoffset-row" style="display:none;">
+        <span class="label">Start at (optional, mm:ss)</span>
+        <input type="text" id="p-startoffset" placeholder="0:00">
+      </div>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="p-urgent">
+        <label for="p-urgent" class="label">Mark as urgent</label>
       </div>
 
       <button class="btn-submit" id="post-btn" onclick="submitPost()">Publish Update</button>
@@ -329,6 +355,7 @@ var CONFIG = {
 };
 
 var pickedFile = null;
+var currentPosts = []; // cached so delete buttons can re-render fast
 
 // ── MENU DROPDOWN ─────────────────────────────────
 function toggleMenu(evt){
@@ -377,6 +404,8 @@ function checkGate(){
         sessionStorage.setItem('bulletin_unlocked', '1');
         closeGate();
         openPost();
+        renderFeed(currentPosts); // refresh so delete buttons appear
+        wpRefreshAdminControlsVisibility();
       } else {
         errEl.textContent = (res && res.error) ? res.error : 'Incorrect password.';
         errEl.style.display = 'block';
@@ -416,7 +445,6 @@ function onPhotoPick(inp){
 }
 
 // ── LINK HELPERS ───────────────────────────────────
-// Only accept http/https links — blocks javascript: and other unsafe schemes.
 function isValidUrl(str){
   try {
     var u = new URL(str);
@@ -438,9 +466,6 @@ function extractVimeoId(url){
   return m ? m[1] : null;
 }
 
-// Classifies any pasted link so the feed knows how to render it:
-// youtube / vimeo embed, or "media" — meaning we'll just try loading it
-// as an image, and fall back to a plain clickable link if that fails.
 function classifyLink(url){
   if (!url || !isValidUrl(url)) return null;
   var yid = extractYouTubeId(url);
@@ -450,8 +475,6 @@ function classifyLink(url){
   return { type: 'media', url: url };
 }
 
-// Called via onerror on the trial <img>. If the link wasn't actually
-// an image (404, webpage, PDF, etc.), swap it for a normal link instead.
 function handleLinkImgError(img){
   var url = img.getAttribute('data-fallback-url');
   var a = document.createElement('a');
@@ -463,13 +486,32 @@ function handleLinkImgError(img){
   img.replaceWith(a);
 }
 
-// WATCH PARTY: show the checkbox only when the pasted link is a real
-// YouTube link (Watch Party currently only supports YouTube).
+// Parses "5:30" or "90" into seconds
+function parseTimeToSeconds(str){
+  if (!str) return 0;
+  str = str.trim();
+  if (!str) return 0;
+  if (str.indexOf(':') === -1) return parseFloat(str) || 0;
+  var parts = str.split(':').map(function(p){ return parseFloat(p) || 0; });
+  var seconds = 0;
+  for (var i = 0; i < parts.length; i++) {
+    seconds = seconds * 60 + parts[i];
+  }
+  return seconds;
+}
+
+// WATCH PARTY: show the checkbox only when the pasted link is YouTube
 document.getElementById('p-video').addEventListener('input', function(){
   var row = document.getElementById('p-watchparty-row');
   var isYouTube = !!extractYouTubeId(this.value.trim());
   row.style.display = isYouTube ? 'flex' : 'none';
-  if (!isYouTube) document.getElementById('p-watchparty').checked = false;
+  if (!isYouTube) {
+    document.getElementById('p-watchparty').checked = false;
+    document.getElementById('p-startoffset-row').style.display = 'none';
+  }
+});
+document.getElementById('p-watchparty').addEventListener('change', function(){
+  document.getElementById('p-startoffset-row').style.display = this.checked ? 'block' : 'none';
 });
 
 function submitPost(){
@@ -477,6 +519,7 @@ function submitPost(){
   var linkUrl = document.getElementById('p-video').value.trim();
   var urgent = document.getElementById('p-urgent').checked;
   var startParty = document.getElementById('p-watchparty').checked;
+  var startOffsetSeconds = parseTimeToSeconds(document.getElementById('p-startoffset').value);
   var errEl = document.getElementById('post-err');
   var okEl = document.getElementById('post-ok');
   var btn = document.getElementById('post-btn');
@@ -506,15 +549,14 @@ function submitPost(){
       body: JSON.stringify(payload)
     }).then(function(r){ return r.json(); });
   }).then(function(postRes){
-    // If they checked "start a Watch Party", fire that off as a second
-    // call right after the post succeeds.
     if (postRes && postRes.success && startParty) {
       return fetch(CONFIG.APPS_SCRIPT_URL, {
         method: 'POST',
         body: JSON.stringify({
           action: 'startWatchParty',
           password: sessionStorage.getItem('bulletin_pass') || '',
-          videoUrl: linkUrl
+          videoUrl: linkUrl,
+          startOffsetSeconds: startOffsetSeconds
         })
       }).then(function(){ return postRes; });
     }
@@ -528,6 +570,8 @@ function submitPost(){
       document.getElementById('p-urgent').checked = false;
       document.getElementById('p-watchparty').checked = false;
       document.getElementById('p-watchparty-row').style.display = 'none';
+      document.getElementById('p-startoffset-row').style.display = 'none';
+      document.getElementById('p-startoffset').value = '';
       onPhotoPick({ files: [] });
       loadFeed();
       setTimeout(closePost, 900);
@@ -565,6 +609,28 @@ function uploadToCloudinary(file){
     });
 }
 
+// ── DELETE ─────────────────────────────────────────
+function deletePost(id){
+  if (!confirm('Delete this update? This cannot be undone.')) return;
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'deletePost',
+      password: sessionStorage.getItem('bulletin_pass') || '',
+      id: id
+    })
+  })
+    .then(function(r){ return r.json(); })
+    .then(function(res){
+      if (res.success) {
+        loadFeed();
+      } else {
+        alert(res.error || 'Could not delete this update.');
+      }
+    })
+    .catch(function(){ alert('Could not reach the server.'); });
+}
+
 // ── FEED ──────────────────────────────────────────
 function fmtTime(iso){
   var d = new Date(iso);
@@ -576,7 +642,10 @@ function fmtTime(iso){
 }
 
 function renderFeed(posts){
+  currentPosts = posts || [];
   var feed = document.getElementById('feed');
+  var unlocked = sessionStorage.getItem('bulletin_unlocked') === '1';
+
   if (!posts || !posts.length) {
     feed.innerHTML = '<div class="empty"><span class="label">Nothing posted yet</span>New updates will appear here the moment they\'re shared.</div>';
     return;
@@ -588,6 +657,9 @@ function renderFeed(posts){
     html += '<div class="post-meta">';
     if (p.urgent) html += '<div class="seal"><span>URG</span></div>';
     html += '<span class="post-time label">' + fmtTime(p.timestamp) + '</span>';
+    if (unlocked && p.id) {
+      html += '<button class="post-delete" onclick="deletePost(\'' + escapeAttr(p.id) + '\')">Delete</button>';
+    }
     html += '</div>';
     html += '<div class="post-msg">' + escapeHtml(p.message) + '</div>';
     if (p.photo && isSafeCloudinaryUrl(p.photo)) html += '<img class="post-photo" src="' + escapeAttr(p.photo) + '" alt="">';
@@ -627,25 +699,32 @@ function isSafeCloudinaryUrl(url){
   return /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_\-./]+$/.test(url);
 }
 
-// ── FEED LOADER (now also pulls Watch Party state) ─────────────
+// ── FEED LOADER (also pulls Watch Party state) ─────────────
+var lastFeedSignature = '';
+
 function loadFeed(){
   if (CONFIG.APPS_SCRIPT_URL.indexOf('PASTE_YOUR') === 0) return;
   fetch(CONFIG.APPS_SCRIPT_URL)
     .then(function(r){ return r.json(); })
     .then(function(data){
-      renderFeed(data.posts || []);
+      var posts = data.posts || [];
+      var signature = posts.map(function(p){ return p.id + ':' + (p.urgent?1:0); }).join('|');
+      if (signature !== lastFeedSignature) {
+        lastFeedSignature = signature;
+        renderFeed(posts);
+      }
       wpApplyState(data.watchParty || { active:false });
     })
     .catch(function(){ /* fail quietly, keep empty state */ });
 }
 
-// ── WATCH PARTY ─────────────────────────────────────────────────
+// ── WATCH PARTY (server-clock based) ────────────────────────────
 var wpPlayer = null;
 var wpPlayerReady = false;
 var wpLastKnownState = null;
 
 function onYouTubeIframeAPIReady(){
-  // player is created lazily once a party actually starts (see wpApplyState)
+  // player is created lazily once a party actually starts
 }
 
 function wpCreatePlayer(videoId, startSeconds){
@@ -663,25 +742,45 @@ function wpCreatePlayer(videoId, startSeconds){
   });
 }
 
+function wpRefreshAdminControlsVisibility(){
+  var controls = document.getElementById('wp-admin-controls');
+  var unlocked = sessionStorage.getItem('bulletin_unlocked') === '1';
+  var partyActive = wpLastKnownState && wpLastKnownState.active;
+  controls.style.display = (unlocked && partyActive) ? 'flex' : 'none';
+}
+
 function wpApplyState(state){
   var banner = document.getElementById('wp-banner');
+  var statusText = document.getElementById('wp-status-text');
+  var pauseBtn = document.getElementById('wp-pause-btn');
+  var resumeBtn = document.getElementById('wp-resume-btn');
 
   if (!state.active) {
     banner.style.display = 'none';
     if (wpPlayer) { wpPlayer.destroy(); wpPlayer = null; wpPlayerReady = false; }
     wpLastKnownState = state;
+    wpRefreshAdminControlsVisibility();
     return;
   }
 
   banner.style.display = 'block';
+  statusText.textContent = state.isPaused ? 'Watch Party \u2014 Paused' : 'Watch  Live';
+  pauseBtn.style.display = state.isPaused ? 'none' : 'block';
+  resumeBtn.style.display = state.isPaused ? 'block' : 'none';
+  wpRefreshAdminControlsVisibility();
 
   if (!wpPlayer && typeof YT !== 'undefined' && YT.Player) {
     wpCreatePlayer(state.videoId, state.currentTime);
-  } else if (wpPlayer && wpPlayerReady && wpLastKnownState) {
-    if (state.playing !== wpLastKnownState.playing) {
-      state.playing ? wpPlayer.playVideo() : wpPlayer.pauseVideo();
+    wpLastKnownState = state;
+    return;
+  }
+  if (wpPlayer && wpPlayerReady) {
+    var wasPaused = wpLastKnownState ? wpLastKnownState.isPaused : false;
+    if (state.isPaused !== wasPaused) {
+      state.isPaused ? wpPlayer.pauseVideo() : wpPlayer.playVideo();
     }
     var localTime = wpPlayer.getCurrentTime ? wpPlayer.getCurrentTime() : 0;
+    // Only correct drift bigger than 4 seconds — small gaps are fine
     if (Math.abs(localTime - state.currentTime) > 4) {
       wpPlayer.seekTo(state.currentTime, true);
     }
@@ -689,31 +788,30 @@ function wpApplyState(state){
   wpLastKnownState = state;
 }
 
-// If YOU are the one who started the party (i.e. you're unlocked and the
-// party's playing on your phone), this reports your position back to the
-// server every few seconds so everyone else follows you.
-function wpReportIfAdmin(){
-  if (sessionStorage.getItem('bulletin_unlocked') !== '1') return;
-  if (!wpPlayer || !wpPlayerReady || !wpPlayer.getCurrentTime) return;
-  var playerState = wpPlayer.getPlayerState(); // 1 = playing, 2 = paused
-  if (playerState !== 1 && playerState !== 2) return;
-
+function wpPause(){
   fetch(CONFIG.APPS_SCRIPT_URL, {
     method: 'POST',
-    body: JSON.stringify({
-      action: 'updateWatchParty',
-      password: sessionStorage.getItem('bulletin_pass') || '',
-      playing: playerState === 1,
-      currentTime: wpPlayer.getCurrentTime()
-    })
-  }).catch(function(){});
+    body: JSON.stringify({ action: 'pauseWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
+  }).then(function(){ loadFeed(); });
+}
+
+function wpResume(){
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'resumeWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
+  }).then(function(){ loadFeed(); });
+}
+
+function wpStop(){
+  if (!confirm('End the Watch Party for everyone?')) return;
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'stopWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
+  }).then(function(){ loadFeed(); });
 }
 
 loadFeed();
-setInterval(function(){
-  loadFeed();
-  wpReportIfAdmin();
-}, 3000);
+setInterval(loadFeed, 3000);
 </script>
 </body>
 </html>
