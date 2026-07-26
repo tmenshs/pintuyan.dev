@@ -263,10 +263,13 @@
     </div>
     <div class="wp-note">Playing together with everyone here right now</div>
     <!-- Admin controls: only shown once unlocked with the password -->
-    <div class="wp-admin-controls" id="wp-admin-controls" style="display:none;">
+  <div class="wp-admin-controls" id="wp-admin-controls" style="display:none;">
       <button class="wp-admin-btn wp-btn-pause" id="wp-pause-btn" onclick="wpPause()">Pause</button>
       <button class="wp-admin-btn wp-btn-resume" id="wp-resume-btn" style="display:none;" onclick="wpResume()">Resume</button>
       <button class="wp-admin-btn wp-btn-stop" onclick="wpStop()">End Party</button>
+    </div>
+    <div class="wp-admin-controls" id="wp-restart-row" style="display:none;">
+      <button class="wp-admin-btn" style="background:#6b4a1f; color:#fff;" onclick="wpRestartFromZero()">⟲ Restart to 0:00 (Emergency)</button>
     </div>
   </div>
 </div>
@@ -744,9 +747,11 @@ function wpCreatePlayer(videoId, startSeconds){
 
 function wpRefreshAdminControlsVisibility(){
   var controls = document.getElementById('wp-admin-controls');
+  var restartRow = document.getElementById('wp-restart-row');
   var unlocked = sessionStorage.getItem('bulletin_unlocked') === '1';
   var partyActive = wpLastKnownState && wpLastKnownState.active;
   controls.style.display = (unlocked && partyActive) ? 'flex' : 'none';
+  restartRow.style.display = (unlocked && partyActive) ? 'flex' : 'none';
 }
 
 function wpApplyState(state){
@@ -807,6 +812,14 @@ function wpStop(){
   fetch(CONFIG.APPS_SCRIPT_URL, {
     method: 'POST',
     body: JSON.stringify({ action: 'stopWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
+  }).then(function(){ loadFeed(); });
+}
+
+function wpRestartFromZero(){
+  if (!confirm('Restart the video to 0:00 for everyone watching?')) return;
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'restartWatchParty', password: sessionStorage.getItem('bulletin_pass') || '' })
   }).then(function(){ loadFeed(); });
 }
 
