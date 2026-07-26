@@ -78,6 +78,23 @@
   .page-intro p.label{ font-size:10px; color:var(--muted); letter-spacing:3px; }
   .hdr-rule{ width:56px; height:1px; background:var(--gold); opacity:0.6; margin:18px auto 0; }
 
+  /* WATCH PARTY BANNER */
+  #wp-banner{ max-width:560px; margin:0 auto 10px; padding:0 26px; }
+  .wp-card{
+    background:#1c1a17; border-radius:12px; overflow:hidden;
+    border:1px solid rgba(184,147,90,0.4);
+  }
+  .wp-hdr{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 16px; background:#26221d;
+  }
+  .wp-live{ display:flex; align-items:center; gap:7px; color:#e2685a; font-size:11px; letter-spacing:2px; font-weight:600; text-transform:uppercase; }
+  .wp-dot{ width:7px; height:7px; border-radius:50%; background:#e2685a; animation:wp-pulse 1.4s infinite; }
+  @keyframes wp-pulse{ 0%,100%{opacity:1} 50%{opacity:.35} }
+  .wp-video-wrap{ position:relative; aspect-ratio:16/9; background:#000; }
+  #wp-player-mount, #wp-player{ width:100%; height:100%; border:none; }
+  .wp-note{ padding:9px 16px; font-size:11px; color:#c9c2b6; text-align:center; }
+
   /* FEED */
   #feed{ max-width:560px; margin:0 auto; padding:10px 26px 0; }
   .empty{ text-align:center; color:var(--muted); font-size:17px; padding:80px 20px; line-height:1.9; }
@@ -218,6 +235,19 @@
   <div class="hdr-rule"></div>
 </div>
 
+<!-- WATCH PARTY: live banner, shown only while a party is active -->
+<div id="wp-banner" style="display:none;">
+  <div class="wp-card">
+    <div class="wp-hdr">
+      <div class="wp-live"><span class="wp-dot"></span>Watch Party Live</div>
+    </div>
+    <div class="wp-video-wrap">
+      <div id="wp-player-mount"></div>
+    </div>
+    <div class="wp-note">Playing together with everyone here right now</div>
+  </div>
+</div>
+
 <div id="feed">
   <div class="empty" id="empty-state">
     <span class="label">Nothing posted yet</span>
@@ -273,6 +303,13 @@
         <label for="p-urgent" class="label">Mark as urgent</label>
       </div>
 
+      <!-- WATCH PARTY: only makes sense with a YouTube link, so it's tucked
+           right under the link field. JS shows/hides it based on the link. -->
+      <div class="toggle-row" id="p-watchparty-row" style="display:none;">
+        <input type="checkbox" id="p-watchparty">
+        <label for="p-watchparty" class="label">Also start a Watch Party with this link</label>
+      </div>
+
       <button class="btn-submit" id="post-btn" onclick="submitPost()">Publish Update</button>
       <div class="msg-line err" id="post-err"></div>
       <div class="msg-line ok" id="post-ok">Posted. Thank you.</div>
@@ -280,6 +317,7 @@
   </div>
 </div>
 
+<script src="https://www.youtube.com/iframe_api"></script>
 <script>
 // ═══════════════════════════════════════════════════
 // CONFIG
@@ -403,8 +441,6 @@ function extractVimeoId(url){
 // Classifies any pasted link so the feed knows how to render it:
 // youtube / vimeo embed, or "media" — meaning we'll just try loading it
 // as an image, and fall back to a plain clickable link if that fails.
-// (We don't rely on the URL ending in .jpg/.png — lots of real image
-// links, like Google Photos or Facebook CDN links, don't have one.)
 function classifyLink(url){
   if (!url || !isValidUrl(url)) return null;
   var yid = extractYouTubeId(url);
@@ -427,10 +463,20 @@ function handleLinkImgError(img){
   img.replaceWith(a);
 }
 
+// WATCH PARTY: show the checkbox only when the pasted link is a real
+// YouTube link (Watch Party currently only supports YouTube).
+document.getElementById('p-video').addEventListener('input', function(){
+  var row = document.getElementById('p-watchparty-row');
+  var isYouTube = !!extractYouTubeId(this.value.trim());
+  row.style.display = isYouTube ? 'flex' : 'none';
+  if (!isYouTube) document.getElementById('p-watchparty').checked = false;
+});
+
 function submitPost(){
   var message = document.getElementById('p-message').value.trim();
   var linkUrl = document.getElementById('p-video').value.trim();
   var urgent = document.getElementById('p-urgent').checked;
+  var startParty = document.getElementById('p-watchparty').checked;
   var errEl = document.getElementById('post-err');
   var okEl = document.getElementById('post-ok');
   var btn = document.getElementById('post-btn');
@@ -452,13 +498,27 @@ function submitPost(){
       password: sessionStorage.getItem('bulletin_pass') || '',
       message: message,
       photo: photoUrl,
-      video: linkUrl, // full link now stored — type is detected again at render time
+      video: linkUrl,
       urgent: urgent
     };
     return fetch(CONFIG.APPS_SCRIPT_URL, {
       method: 'POST',
       body: JSON.stringify(payload)
     }).then(function(r){ return r.json(); });
+  }).then(function(postRes){
+    // If they checked "start a Watch Party", fire that off as a second
+    // call right after the post succeeds.
+    if (postRes && postRes.success && startParty) {
+      return fetch(CONFIG.APPS_SCRIPT_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'startWatchParty',
+          password: sessionStorage.getItem('bulletin_pass') || '',
+          videoUrl: linkUrl
+        })
+      }).then(function(){ return postRes; });
+    }
+    return postRes;
   }).then(function(res){
     btn.disabled = false; btn.textContent = 'Publish Update';
     if (res && res.success) {
@@ -466,6 +526,8 @@ function submitPost(){
       document.getElementById('p-message').value = '';
       document.getElementById('p-video').value = '';
       document.getElementById('p-urgent').checked = false;
+      document.getElementById('p-watchparty').checked = false;
+      document.getElementById('p-watchparty-row').style.display = 'none';
       onPhotoPick({ files: [] });
       loadFeed();
       setTimeout(closePost, 900);
@@ -530,8 +592,6 @@ function renderFeed(posts){
     html += '<div class="post-msg">' + escapeHtml(p.message) + '</div>';
     if (p.photo && isSafeCloudinaryUrl(p.photo)) html += '<img class="post-photo" src="' + escapeAttr(p.photo) + '" alt="">';
 
-    // The "link" field now supports YouTube, Vimeo, image links (with or
-    // without a file extension), or any other URL.
     var linkInfo = classifyLink(p.video);
     if (linkInfo) {
       if (linkInfo.type === 'youtube') {
@@ -539,7 +599,6 @@ function renderFeed(posts){
       } else if (linkInfo.type === 'vimeo') {
         html += '<div class="post-video"><iframe src="https://player.vimeo.com/video/' + linkInfo.id + '" allowfullscreen loading="lazy"></iframe></div>';
       } else if (linkInfo.type === 'media') {
-        // Try it as an image; if it isn't one, handleLinkImgError swaps it for a link.
         html += '<img class="post-photo" src="' + escapeAttr(linkInfo.url) + '" alt="" loading="lazy" data-fallback-url="' + escapeAttr(linkInfo.url) + '" onerror="handleLinkImgError(this)">';
       }
     }
@@ -565,20 +624,96 @@ function escapeAttr(s){
 }
 
 function isSafeCloudinaryUrl(url){
-  // Only allow real Cloudinary-hosted https URLs — blocks injected markup or arbitrary URLs
   return /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_\-./]+$/.test(url);
 }
 
+// ── FEED LOADER (now also pulls Watch Party state) ─────────────
 function loadFeed(){
-  if (CONFIG.APPS_SCRIPT_URL.indexOf('PASTE_YOUR') === 0) return; // not configured yet
+  if (CONFIG.APPS_SCRIPT_URL.indexOf('PASTE_YOUR') === 0) return;
   fetch(CONFIG.APPS_SCRIPT_URL)
     .then(function(r){ return r.json(); })
-    .then(renderFeed)
+    .then(function(data){
+      renderFeed(data.posts || []);
+      wpApplyState(data.watchParty || { active:false });
+    })
     .catch(function(){ /* fail quietly, keep empty state */ });
 }
 
+// ── WATCH PARTY ─────────────────────────────────────────────────
+var wpPlayer = null;
+var wpPlayerReady = false;
+var wpLastKnownState = null;
+
+function onYouTubeIframeAPIReady(){
+  // player is created lazily once a party actually starts (see wpApplyState)
+}
+
+function wpCreatePlayer(videoId, startSeconds){
+  var mount = document.getElementById('wp-player-mount');
+  mount.innerHTML = '<div id="wp-player"></div>';
+  wpPlayer = new YT.Player('wp-player', {
+    videoId: videoId,
+    playerVars: { autoplay: 1, start: Math.floor(startSeconds || 0), playsinline: 1 },
+    events: {
+      onReady: function(ev){
+        wpPlayerReady = true;
+        ev.target.playVideo();
+      }
+    }
+  });
+}
+
+function wpApplyState(state){
+  var banner = document.getElementById('wp-banner');
+
+  if (!state.active) {
+    banner.style.display = 'none';
+    if (wpPlayer) { wpPlayer.destroy(); wpPlayer = null; wpPlayerReady = false; }
+    wpLastKnownState = state;
+    return;
+  }
+
+  banner.style.display = 'block';
+
+  if (!wpPlayer && typeof YT !== 'undefined' && YT.Player) {
+    wpCreatePlayer(state.videoId, state.currentTime);
+  } else if (wpPlayer && wpPlayerReady && wpLastKnownState) {
+    if (state.playing !== wpLastKnownState.playing) {
+      state.playing ? wpPlayer.playVideo() : wpPlayer.pauseVideo();
+    }
+    var localTime = wpPlayer.getCurrentTime ? wpPlayer.getCurrentTime() : 0;
+    if (Math.abs(localTime - state.currentTime) > 4) {
+      wpPlayer.seekTo(state.currentTime, true);
+    }
+  }
+  wpLastKnownState = state;
+}
+
+// If YOU are the one who started the party (i.e. you're unlocked and the
+// party's playing on your phone), this reports your position back to the
+// server every few seconds so everyone else follows you.
+function wpReportIfAdmin(){
+  if (sessionStorage.getItem('bulletin_unlocked') !== '1') return;
+  if (!wpPlayer || !wpPlayerReady || !wpPlayer.getCurrentTime) return;
+  var playerState = wpPlayer.getPlayerState(); // 1 = playing, 2 = paused
+  if (playerState !== 1 && playerState !== 2) return;
+
+  fetch(CONFIG.APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'updateWatchParty',
+      password: sessionStorage.getItem('bulletin_pass') || '',
+      playing: playerState === 1,
+      currentTime: wpPlayer.getCurrentTime()
+    })
+  }).catch(function(){});
+}
+
 loadFeed();
-setInterval(loadFeed, 60000);
+setInterval(function(){
+  loadFeed();
+  wpReportIfAdmin();
+}, 3000);
 </script>
 </body>
 </html>
