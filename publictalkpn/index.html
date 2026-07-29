@@ -136,6 +136,10 @@ body { font-family: Arial, sans-serif; background: #f0f0f0; color: #222; padding
 .col-hdr { display:flex; margin-bottom:4px; padding-left:105px; }
 .col-a { font-size:11px; font-weight:900; text-align:left; letter-spacing:1px; flex:1; }
 .col-b { font-size:11px; font-weight:900; text-align:right; letter-spacing:1px; width:60px; flex-shrink:0; }
+.sun-block { display:flex; align-items:stretch; margin-bottom:1px; border-bottom:0.5px solid #f5f5f5; padding:1.5px 0; }
+.sun-block .sun-lines { flex:1; display:flex; flex-direction:column; }
+.sun-block .sun-line { display:flex; align-items:flex-start; min-height:18px; padding:0.75px 0; }
+.sun-block .nref { display:flex; align-items:center; justify-content:flex-end; }
 .srow  { display:flex; align-items:flex-start; min-height:18px; margin-bottom:1px; border-bottom:0.5px solid #f5f5f5; padding:1.5px 0; }
 .dcell { width:105px; flex-shrink:0; font-size:8.5px; padding-right:3px; line-height:1.5; }
 .sun-am  { color:#2a7a2a; font-weight:bold; }
@@ -924,23 +928,23 @@ function doGenerate() {
     errEl.textContent = 'No service days selected, and no special days added. Check a service day chip or add a special day.';
     errEl.style.display = 'block'; return;
   }
-
-  var localPtPtr  = ptPtr;
+var localPtPtr  = ptPtr;
   var localRefPtr = refPtr;
   var ptCycles    = 0;
   var lastKey     = null;
   var lastName    = '';
   var lastRef     = '';
 
-  var rows = '';
+  var computed = [];
 
   for (var i = 0; i < svcDays.length; i++) {
     var s = svcDays[i];
     var audName = '';
     var refNum  = '';
+    var key = null;
 
     if (s.t === 'sun-am' || s.t === 'sun-pm') {
-      var key = sundayKey(s.d);
+      key = sundayKey(s.d);
 
       if (key === lastKey) {
         // Same Sunday as the previous row — reuse the same Chairman & Ref No.
@@ -967,10 +971,39 @@ function doGenerate() {
       refNum  = s.spRef || '';
     }
 
+    computed.push({ s: s, audName: audName, refNum: refNum, key: key });
+  }
+
+  var rows = '';
+  for (var j = 0; j < computed.length; j++) {
+    var c = computed[j];
+
+    if (c.key !== null) {
+      var isAm = c.s.t === 'sun-am';
+      var next = computed[j + 1];
+      var pairsWithNext = isAm && next && next.key === c.key && next.s.t === 'sun-pm';
+
+      if (pairsWithNext) {
+        // Merge AM + PM into one block. Name stays on its own line, untouched.
+        // Ref No. appears once, vertically centered across both lines.
+        var pm = next;
+        rows += '<div class="sun-block">' +
+          '<div class="sun-lines">' +
+            '<div class="sun-line"><div class="dcell">' + fmtDate(c.s.d, c.s.t) + '</div><div class="naud">' + c.audName + '</div></div>' +
+            '<div class="sun-line"><div class="dcell">' + fmtDate(pm.s.d, pm.s.t) + '</div><div class="naud">' + pm.audName + '</div></div>' +
+          '</div>' +
+          '<div class="nref">' + (c.refNum ? c.refNum : '') + '</div>' +
+        '</div>';
+        j++; // pm row already consumed
+        continue;
+      }
+    }
+
+    // Lone AM, lone PM (other chip turned off), or a special day — render as a normal single row
     rows += '<div class="srow">' +
-      '<div class="dcell">' + fmtDate(s.d, s.t) + '</div>' +
-      '<div class="naud">'  + audName  + '</div>' +
-      '<div class="nref">'  + (refNum ? refNum : '') + '</div>' +
+      '<div class="dcell">' + fmtDate(c.s.d, c.s.t) + '</div>' +
+      '<div class="naud">'  + c.audName  + '</div>' +
+      '<div class="nref">'  + (c.refNum ? c.refNum : '') + '</div>' +
       '</div>';
   }
 
