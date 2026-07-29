@@ -90,13 +90,15 @@ body { font-family: Arial, sans-serif; background: #f0f0f0; color: #222; padding
 .err { font-size:13px; color:#a00; background:#fff0f0; border:1px solid #fcc; border-radius:6px; padding:8px 12px; margin-bottom:10px; display:none; }
 
 /* NAMES SUMMARY BAR (tap to open editor popup) */
-.names-bar { display:flex; gap:8px; padding:12px 14px; background:#fff; border-bottom:1px solid #eee; }
-.names-card { flex:1; display:flex; align-items:center; justify-content:space-between; gap:8px; background:#fafafa; border:1px solid #e8e8e8; border-radius:10px; padding:10px 12px; cursor:pointer; text-align:left; font-family:Arial,sans-serif; }
+.names-bar { display:flex; gap:8px; padding:12px 14px; background:#fff; border-bottom:1px solid #eee; flex-wrap:wrap; }
+.names-card { flex:1; min-width:140px; display:flex; align-items:center; justify-content:space-between; gap:8px; background:#fafafa; border:1px solid #e8e8e8; border-radius:10px; padding:10px 12px; cursor:pointer; text-align:left; font-family:Arial,sans-serif; }
 .names-card:active { background:#fffbea; border-color:#FFD700; }
 .names-card .nc-title { font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:0.5px; }
 .names-card .nc-sub { font-size:11px; color:#999; margin-top:2px; }
 .names-card .nc-arrow { color:#ccc; font-size:18px; flex-shrink:0; }
 .names-card.gold .nc-title { color:#a67c00; }
+.names-card.purple .nc-title { color:#7c3aed; }
+.names-card.purple:active { background:#f5edff; border-color:#7c3aed; }
 
 /* MODAL POPUP */
 .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:200; }
@@ -112,7 +114,7 @@ body { font-family: Arial, sans-serif; background: #f0f0f0; color: #222; padding
 .modal-done button { width:100%; padding:13px; background:#FFD700; border:none; border-radius:8px; font-size:14px; font-weight:900; cursor:pointer; color:#333; font-family:Arial,sans-serif; }
 .modal-done button:active { background:#e6c200; }
 
-/* Purple variant of modal-done button, used by the Special Day modal */
+/* Purple variant of modal-done button, used by the Special Day modal + Ref No modal */
 .modal-done.purple button { background:#7c3aed; color:#fff; }
 .modal-done.purple button:active { background:#6a2fd0; }
 
@@ -132,7 +134,8 @@ body { font-family: Arial, sans-serif; background: #f0f0f0; color: #222; padding
 .title-box { border:1.5px solid #aab; background:#eef0f8; text-align:center; padding:7px 10px; margin-bottom:10px; }
 .title-box span { font-size:13px; font-weight:bold; letter-spacing:2px; color:#222; }
 .col-hdr { display:flex; margin-bottom:4px; padding-left:105px; }
-.col-a { font-size:11px; font-weight:900; text-align:left; letter-spacing:1px; }
+.col-a { font-size:11px; font-weight:900; text-align:left; letter-spacing:1px; flex:1; }
+.col-b { font-size:11px; font-weight:900; text-align:right; letter-spacing:1px; width:60px; flex-shrink:0; }
 .srow  { display:flex; align-items:flex-start; min-height:18px; margin-bottom:1px; border-bottom:0.5px solid #f5f5f5; padding:1.5px 0; }
 .dcell { width:105px; flex-shrink:0; font-size:8.5px; padding-right:3px; line-height:1.5; }
 .sun-am  { color:#2a7a2a; font-weight:bold; }
@@ -140,6 +143,7 @@ body { font-family: Arial, sans-serif; background: #f0f0f0; color: #222; padding
 .sp-lbl  { color:#7c3aed; font-weight:bold; }
 .bul  { color:#2244cc; margin-right:1px; }
 .naud { flex:1; font-size:9px; font-weight:bold; color:#1a1aaa; text-align:left; line-height:1.5; }
+.nref { width:60px; flex-shrink:0; font-size:9px; font-weight:bold; color:#7c3aed; text-align:right; line-height:1.5; }
 .empty-msg { color:#bbb; font-size:13px; text-align:center; padding:40px 10px; line-height:1.7; }
 
 /* PRINT FOOTER */
@@ -173,8 +177,10 @@ body.locked > *:not(#gate-overlay) { display:none !important; }
   #a4 { width:100% !important; max-width:none !important; box-shadow:none !important; padding:0 !important; }
   .title-box span { font-size:13pt !important; }
   .col-a { font-size:12pt !important; }
+  .col-b { font-size:12pt !important; }
   .dcell { font-size:9pt !important; }
   .naud { font-size:10pt !important; }
+  .nref { font-size:10pt !important; }
 }
 </style>
 </head>
@@ -212,8 +218,15 @@ body.locked > *:not(#gate-overlay) { display:none !important; }
 <div class="names-bar">
   <button class="names-card gold" onclick="openNamesModal()">
     <div>
-      <div class="nc-title">&#127908; Sun AM/PM Public Talk Participants</div>
+      <div class="nc-title">&#127908; Chairman Participants</div>
       <div class="nc-sub" id="pt-count">0 people</div>
+    </div>
+    <span class="nc-arrow">&#9998;</span>
+  </button>
+  <button class="names-card purple" onclick="openRefModal()">
+    <div>
+      <div class="nc-title">&#128214; Reference No.</div>
+      <div class="nc-sub" id="ref-count">0 numbers</div>
     </div>
     <span class="nc-arrow">&#9998;</span>
   </button>
@@ -237,6 +250,24 @@ body.locked > *:not(#gate-overlay) { display:none !important; }
   </div>
 </div>
 
+<!-- REFERENCE NO. EDITOR MODAL (popup, hidden until the Reference No. card is tapped) -->
+<div class="modal-backdrop" id="ref-modal-backdrop" onclick="closeRefModal(event)">
+  <div class="modal-sheet" id="ref-modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-hdr">
+      <div class="m-title">Reference No. (Teaching Remarks)</div>
+      <button class="modal-close" onclick="closeRefModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-label" style="color:#7c3aed;">These numbers rotate alongside the Chairman &mdash; one reference no. per Sunday, same for AM &amp; PM.</div>
+      <div class="name-list" id="ref-modal-list"></div>
+      <button class="btn-add" id="ref-modal-add" onclick="addRefNumber()">&#65291; Add reference no.</button>
+    </div>
+    <div class="modal-done purple">
+      <button onclick="closeRefModal()">Done</button>
+    </div>
+  </div>
+</div>
+
 <!-- SPECIAL DAY MODAL (popup, hidden until the trigger card is tapped) -->
 <div class="modal-backdrop" id="sp-modal-backdrop" onclick="closeSpecialModal(event)">
   <div class="modal-sheet" id="sp-modal-sheet" onclick="event.stopPropagation()">
@@ -255,6 +286,11 @@ body.locked > *:not(#gate-overlay) { display:none !important; }
       <div class="sp-field">
         <label>Chairman</label>
         <select id="sp-aud"></select>
+      </div>
+
+      <div class="sp-field">
+        <label>Reference No. (optional)</label>
+        <select id="sp-ref"></select>
       </div>
 
       <button class="btn-sp-add" onclick="addSpecialDay()">&#43; Add Special Day</button>
@@ -310,7 +346,7 @@ body.locked > *:not(#gate-overlay) { display:none !important; }
   <!-- CYCLE TRACKER -->
   <div class="cycle-box" id="cycle-box"></div>
 
-  <div class="tip">Everyone serves once before anyone repeats &bull; Same Chairman covers AM &amp; PM &bull; Works 100% offline</div>
+  <div class="tip">Everyone serves once before anyone repeats &bull; Same Chairman &amp; Ref. No. cover AM &amp; PM &bull; Works 100% offline</div>
 </div>
 
 <!-- PREVIEW -->
@@ -498,7 +534,13 @@ var ptNames = [
   'Joel J.'
 ];
 
+// Reference No. pool — rotates in lockstep with the Chairman pool,
+// one number per Sunday (shared by AM & PM), but advances on its
+// OWN pointer/length so the two lists don't need to match in size.
+var refNumbers = ['30','36','37','38','39','40','41','42','43','44','45','46'];
+
 var ptPtr    = 0;
+var refPtr   = 0;
 var cycleNum = 1;
 
 var specialDays = [];
@@ -507,7 +549,7 @@ var DAYS   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 // ═══════════════════════════════════════════════════
-// FAIR PICK — one Chairman per Sunday
+// FAIR PICK — one Chairman (or one Ref No.) per Sunday
 // ═══════════════════════════════════════════════════
 function fairPick(pool, ptr) {
   var n = pool.length;
@@ -537,6 +579,21 @@ function closeNamesModal(evt) {
 }
 
 // ═══════════════════════════════════════════════════
+// REFERENCE NO. EDITOR MODAL
+// ═══════════════════════════════════════════════════
+function openRefModal() {
+  renderRefList();
+  document.getElementById('ref-modal-backdrop').classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeRefModal(evt) {
+  document.getElementById('ref-modal-backdrop').classList.remove('on');
+  document.body.style.overflow = '';
+  populateSpecialSelects();
+}
+
+// ═══════════════════════════════════════════════════
 // SPECIAL DAY MODAL
 // ═══════════════════════════════════════════════════
 function openSpecialModal() {
@@ -557,6 +614,14 @@ function updateCounts() {
   document.getElementById('pt-count').textContent = n + (n === 1 ? ' person' : ' people');
   populateSpecialSelects();
   updateSpecialCount();
+  updateRefCounts();
+}
+
+function updateRefCounts() {
+  var el = document.getElementById('ref-count');
+  if (!el) return;
+  var n = refNumbers.filter(function(x) { return x.trim(); }).length;
+  el.textContent = n + (n === 1 ? ' number' : ' numbers');
 }
 
 function updateSpecialCount() {
@@ -627,6 +692,67 @@ function removeName(i) {
 }
 
 // ═══════════════════════════════════════════════════
+// RENDER REFERENCE NO. LIST
+// ═══════════════════════════════════════════════════
+function renderRefList() {
+  var el = document.getElementById('ref-modal-list');
+  if (!el) return;
+  el.innerHTML = '';
+  for (var i = 0; i < refNumbers.length; i++) {
+    (function(idx) {
+      var row = document.createElement('div');
+      row.className = 'name-row';
+
+      var handle = document.createElement('span');
+      handle.className = 'drag-handle';
+      handle.innerHTML = '&#9776;';
+
+      var num = document.createElement('span');
+      num.className = 'row-num';
+      num.textContent = idx + 1;
+
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.inputMode = 'numeric';
+      inp.value = refNumbers[idx];
+      inp.placeholder = 'No.\u2026';
+      inp.addEventListener('input', (function(i2) {
+        return function() { refNumbers[i2] = this.value; };
+      })(idx));
+
+      var del = document.createElement('button');
+      del.className = 'btn-x';
+      del.textContent = '\u00d7';
+      del.addEventListener('click', (function(i2) {
+        return function() { removeRefNumber(i2); };
+      })(idx));
+
+      row.appendChild(handle);
+      row.appendChild(num);
+      row.appendChild(inp);
+      row.appendChild(del);
+      el.appendChild(row);
+    })(i);
+  }
+}
+
+function addRefNumber() {
+  refNumbers.push('');
+  renderRefList();
+  updateRefCounts();
+  setTimeout(function() {
+    var inputs = document.getElementById('ref-modal-list').querySelectorAll('input');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }, 60);
+}
+
+function removeRefNumber(i) {
+  refNumbers.splice(i, 1);
+  renderRefList();
+  updateRefCounts();
+}
+
+// ═══════════════════════════════════════════════════
 // CHIP TOGGLE
 // ═══════════════════════════════════════════════════
 function toggleChip(cb, id, color) {
@@ -642,6 +768,10 @@ function getPool() {
   return ptNames.filter(function(n) { return n.trim(); });
 }
 
+function getRefPool() {
+  return refNumbers.filter(function(n) { return n.trim(); });
+}
+
 function populateSpecialSelects() {
   var pool = getPool();
   var audSel = document.getElementById('sp-aud');
@@ -651,6 +781,16 @@ function populateSpecialSelects() {
     optsHtml += '<option value="' + escapeAttr(name) + '">' + escapeHtml(name) + '</option>';
   });
   audSel.innerHTML = optsHtml;
+
+  var refPool = getRefPool();
+  var refSel  = document.getElementById('sp-ref');
+  if (refSel) {
+    var refHtml = '<option value="">&mdash; none &mdash;</option>';
+    refPool.forEach(function(num) {
+      refHtml += '<option value="' + escapeAttr(num) + '">' + escapeHtml(num) + '</option>';
+    });
+    refSel.innerHTML = refHtml;
+  }
 }
 
 function escapeHtml(s) {
@@ -668,6 +808,7 @@ function addSpecialDay() {
 
   var dateVal = document.getElementById('sp-date').value;
   var audVal  = document.getElementById('sp-aud').value;
+  var refVal  = document.getElementById('sp-ref').value;
 
   if (!dateVal) {
     errEl.textContent = 'Please pick a date for the special day.';
@@ -678,8 +819,9 @@ function addSpecialDay() {
     errEl.style.display = 'block'; return;
   }
 
-  specialDays.push({ date: dateVal, aud: audVal });
+  specialDays.push({ date: dateVal, aud: audVal, ref: refVal });
   document.getElementById('sp-aud').value = '';
+  document.getElementById('sp-ref').value = '';
   renderSpecialList();
   updateSpecialCount();
 }
@@ -698,10 +840,12 @@ function renderSpecialList() {
     var d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
     var dateLabel = DAYS[d.getDay()] + '.' + MONTHS[d.getMonth()] + '.' + d.getDate();
 
+    var refLabel = sp.ref ? (' &bull; Ref. ' + escapeHtml(sp.ref)) : '';
+
     var row = document.createElement('div');
     row.className = 'sp-item';
     row.innerHTML =
-      '<span class="sp-item-txt"><strong>' + dateLabel + '</strong> &mdash; ' + escapeHtml(sp.aud) + '</span>' +
+      '<span class="sp-item-txt"><strong>' + dateLabel + '</strong> &mdash; ' + escapeHtml(sp.aud) + refLabel + '</span>' +
       '<button class="sp-item-del" onclick="removeSpecialDay(' + idx + ')">&times;</button>';
     el.appendChild(row);
   });
@@ -743,9 +887,9 @@ function sundayKey(d) {
 
 // ═══════════════════════════════════════════════════
 // GENERATE
-// The same Chairman serves both the AM and PM session
-// of a given Sunday — the pool advances once per
-// Sunday, not once per row.
+// The same Chairman AND the same Reference No. serve
+// both the AM and PM session of a given Sunday — both
+// pools advance once per Sunday, not once per row.
 // ═══════════════════════════════════════════════════
 function doGenerate() {
   var errEl = document.getElementById('err-msg');
@@ -757,7 +901,8 @@ function doGenerate() {
     errEl.style.display = 'block'; return;
   }
 
-  var ptF = getPool();
+  var ptF  = getPool();
+  var refF = getRefPool();
 
   if (!ptF.length) {
     errEl.textContent = 'Please add at least one name.';
@@ -771,7 +916,7 @@ function doGenerate() {
   specialDays.forEach(function(sp) {
     var parts = sp.date.split('-');
     var spDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-    svcDays.push({ d: spDate, t: 'special', spAud: sp.aud });
+    svcDays.push({ d: spDate, t: 'special', spAud: sp.aud, spRef: sp.ref });
   });
   svcDays.sort(function(a, b) { return a.d.getTime() - b.d.getTime(); });
 
@@ -780,52 +925,67 @@ function doGenerate() {
     errEl.style.display = 'block'; return;
   }
 
-  var localPtPtr = ptPtr;
-  var ptCycles   = 0;
-  var lastKey    = null;
-  var lastName   = '';
+  var localPtPtr  = ptPtr;
+  var localRefPtr = refPtr;
+  var ptCycles    = 0;
+  var lastKey     = null;
+  var lastName    = '';
+  var lastRef     = '';
 
   var rows = '';
 
   for (var i = 0; i < svcDays.length; i++) {
     var s = svcDays[i];
     var audName = '';
+    var refNum  = '';
 
     if (s.t === 'sun-am' || s.t === 'sun-pm') {
       var key = sundayKey(s.d);
 
       if (key === lastKey) {
-        // Same Sunday as the previous row — reuse the same Chairman.
+        // Same Sunday as the previous row — reuse the same Chairman & Ref No.
         audName = lastName;
+        refNum  = lastRef;
       } else {
         var p = fairPick(ptF, localPtPtr);
         audName    = p.name;
         ptCycles  += p.cyclesDone;
         localPtPtr = p.newPtr;
-        lastKey    = key;
-        lastName   = audName;
+
+        if (refF.length) {
+          var r = fairPick(refF, localRefPtr);
+          refNum      = r.name;
+          localRefPtr = r.newPtr;
+        }
+
+        lastKey  = key;
+        lastName = audName;
+        lastRef  = refNum;
       }
     } else if (s.t === 'special') {
       audName = s.spAud || '';
+      refNum  = s.spRef || '';
     }
 
     rows += '<div class="srow">' +
       '<div class="dcell">' + fmtDate(s.d, s.t) + '</div>' +
       '<div class="naud">'  + audName  + '</div>' +
+      '<div class="nref">'  + (refNum ? refNum : '') + '</div>' +
       '</div>';
   }
 
-  ptPtr = localPtPtr;
+  ptPtr  = localPtPtr;
+  refPtr = localRefPtr;
 
   document.getElementById('badge').textContent = 'Cycle: ' + cycleNum;
   cycleNum++;
 
   document.getElementById('a4').innerHTML =
     '<div class="title-box"><span>' + title + '</span></div>' +
-    '<div class="col-hdr"><div class="col-a">CHAIRMAN</div></div>' +
+    '<div class="col-hdr"><div class="col-a">CHAIRMAN</div><div class="col-b">REF. NO.</div></div>' +
     rows;
 
-  showCycleTracker(ptF, localPtPtr);
+  showCycleTracker(ptF, localPtPtr, refF, localRefPtr);
 
   document.getElementById('dl-png').disabled  = false;
   document.getElementById('dl-jpeg').disabled = false;
@@ -837,7 +997,7 @@ function doGenerate() {
 // ═══════════════════════════════════════════════════
 // CYCLE TRACKER
 // ═══════════════════════════════════════════════════
-function showCycleTracker(ptF, ptr) {
+function showCycleTracker(ptF, ptr, refF, refPtrLocal) {
   var box = document.getElementById('cycle-box');
   if (!ptF.length) { box.style.display='none'; return; }
 
@@ -854,7 +1014,10 @@ function showCycleTracker(ptF, ptr) {
   }
 
   var html = '<strong>Rotation Progress</strong><br><br>';
-  html += queueStatus(ptF, ptr, 'Public Talk group');
+  html += queueStatus(ptF, ptr, 'Chairman');
+  if (refF && refF.length) {
+    html += queueStatus(refF, refPtrLocal, 'Reference No.');
+  }
   box.innerHTML = html;
   box.style.display = 'block';
 }
@@ -863,7 +1026,7 @@ function showCycleTracker(ptF, ptr) {
 // RESET
 // ═══════════════════════════════════════════════════
 function doReset() {
-  ptPtr = 0; cycleNum = 1;
+  ptPtr = 0; refPtr = 0; cycleNum = 1;
   document.getElementById('badge').textContent = 'Cycle: 1';
   document.getElementById('cycle-box').style.display = 'none';
   document.getElementById('a4').innerHTML =
