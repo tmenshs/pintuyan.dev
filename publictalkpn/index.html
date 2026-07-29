@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Public Talk Schedule</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: Arial, sans-serif; background: #f0f0f0; color: #222; padding-bottom: 60px; -webkit-text-size-adjust: 100%; }
+
+/* HEADER */
+.hdr { background:#fff; border-bottom:3px solid #FFD700; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:99; box-shadow:0 2px 8px rgba(0,0,0,0.07); }
+.hdr h1 { font-size:15px; font-weight:900; color:#222; display:flex; align-items:center; gap:8px; }
+.hdr h1 img { width:22px; height:22px; object-fit:contain; flex-shrink:0; border-radius:4px; }
+.hdr p  { font-size:11px; color:#aaa; margin-top:1px; }
+.badge  { background:#FFD700; color:#333; font-size:11px; font-weight:700; padding:4px 10px; border-radius:20px; white-space:nowrap; }
+.hdr-right { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+
+/* MENU BUTTON + DROPDOWN */
+.menu-btn { background:#fafafa; border:1.5px solid #ddd; border-radius:8px; width:36px; height:36px; cursor:pointer; color:#555; font-size:16px; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:background 0.15s ease, border-color 0.15s ease; }
+.menu-btn:active { background:#fffbea; border-color:#FFD700; }
+.menu-dropdown { position:absolute; top:calc(100% + 8px); right:16px; background:#fff; border:1px solid #e0e0e0; border-radius:10px; min-width:200px; box-shadow:0 12px 30px rgba(0,0,0,0.15); display:none; overflow:hidden; z-index:150; }
+.menu-dropdown.on { display:block; }
+.menu-item { display:flex; align-items:center; gap:10px; padding:13px 16px; font-family:Arial,sans-serif; font-size:13px; font-weight:700; color:#333; text-decoration:none; cursor:pointer; border-bottom:1px solid #f0f0f0; transition:background 0.15s ease, padding-left 0.15s ease; }
+.menu-item:last-child { border-bottom:none; }
+.menu-item:active { background:#fffbea; padding-left:20px; }
+.menu-item .dot { width:6px; height:6px; border-radius:50%; background:#FFD700; flex-shrink:0; }
+
+/* PANELS (kept for shared styling, currently unused as separate tabs) */
+.panel-label { font-size:11px; font-weight:700; padding:0 0 8px; color:#a67c00; }
+
+/* NAME LIST */
+.name-list { display:flex; flex-direction:column; gap:6px; margin-bottom:10px; }
+.name-row  { display:flex; align-items:center; gap:8px; background:#fafafa; border:1px solid #e8e8e8; border-radius:8px; padding:8px 10px; }
+.drag-handle { color:#ccc; font-size:15px; flex-shrink:0; user-select:none; }
+.row-num  { font-size:11px; color:#ccc; font-weight:700; min-width:16px; text-align:center; flex-shrink:0; }
+.name-row input { flex:1; font-size:15px; padding:2px 0; border:none; background:transparent; color:#222; outline:none; font-family:Arial,sans-serif; min-width:0; }
+.name-row input:focus { border-bottom:2px solid #FFD700; }
+.btn-x { background:none; border:none; color:#ddd; font-size:22px; line-height:1; padding:0 4px; cursor:pointer; flex-shrink:0; font-family:Arial,sans-serif; }
+.btn-x:active { color:#c00; }
+.btn-add { width:100%; font-size:13px; padding:10px 12px; background:#f7f7f7; border:1px dashed #ccc; border-radius:8px; cursor:pointer; color:#777; text-align:left; font-family:Arial,sans-serif; }
+.btn-add:active { background:#fffbea; border-color:#FFD700; }
+
+/* SETTINGS */
+.settings { background:#fff; border-top:1px solid #eee; padding:14px 16px; }
+.field { margin-bottom:12px; }
+.field label { display:block; font-size:11px; color:#999; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px; }
+.field input { width:100%; font-size:15px; padding:10px 12px; border:1px solid #ddd; border-radius:8px; background:#fafafa; color:#222; outline:none; font-family:Arial,sans-serif; -webkit-appearance:none; }
+.field input:focus { border-color:#FFD700; background:#fffbea; }
+.row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+
+/* CHIPS */
+.chip-lbl { font-size:11px; color:#999; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.chip { display:flex; align-items:center; gap:5px; background:#f0f0f0; border:2px solid #e0e0e0; border-radius:20px; padding:7px 13px; font-size:12px; font-weight:700; color:#aaa; cursor:pointer; user-select:none; transition:all 0.15s; }
+.chip input { display:none; }
+.dot2 { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.chip.on-green  { background:#e8f9e8; border-color:#2a7a2a; color:#2a7a2a; }
+.chip.on-blue   { background:#eaefff; border-color:#2244cc; color:#2244cc; }
+.chip.on-purple { background:#f5f0ff; border-color:#7c3aed; color:#7c3aed; }
+
+/* BUTTONS */
+.btn-gen { width:100%; padding:15px; background:#FFD700; border:none; border-radius:10px; font-size:16px; font-weight:900; cursor:pointer; color:#333; font-family:Arial,sans-serif; letter-spacing:0.5px; margin-bottom:10px; transition:all 0.15s; }
+.btn-gen:active { background:#e6c200; transform:scale(0.98); }
+.btn-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+.btn-sec { padding:12px; background:#fff; border:1.5px solid #ddd; border-radius:8px; font-size:13px; cursor:pointer; color:#555; font-family:Arial,sans-serif; text-align:center; }
+.btn-sec:active { background:#f0f0f0; }
+.tip { font-size:11px; color:#bbb; text-align:center; line-height:1.6; }
+
+/* SPECIAL DAY TRIGGER CARD (opens modal) */
+.sp-trigger { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; background:#faf7ff; border:1.5px solid #e4d6ff; border-radius:10px; padding:12px 14px; margin-bottom:14px; cursor:pointer; text-align:left; font-family:Arial,sans-serif; }
+.sp-trigger:active { background:#f5edff; border-color:#7c3aed; }
+.sp-trigger .sp-trigger-title { font-size:12px; font-weight:900; color:#7c3aed; }
+.sp-trigger .sp-trigger-sub { font-size:10.5px; color:#a78bd6; margin-top:2px; }
+.sp-trigger .sp-trigger-arrow { color:#c9a9f5; font-size:18px; flex-shrink:0; }
+
+/* SPECIAL DAY (unexpected event) — lives inside a modal */
+.sp-field { margin-bottom:10px; }
+.sp-field label { display:block; font-size:10px; color:#999; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; }
+.sp-field input, .sp-field select { width:100%; font-size:14px; padding:9px 10px; border:1px solid #ddd; border-radius:8px; background:#fff; color:#222; outline:none; font-family:Arial,sans-serif; -webkit-appearance:none; }
+.sp-field select:focus, .sp-field input:focus { border-color:#7c3aed; }
+.sp-row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.btn-sp-add { width:100%; padding:11px; background:#7c3aed; border:none; border-radius:8px; font-size:13px; font-weight:900; cursor:pointer; color:#fff; font-family:Arial,sans-serif; margin-top:2px; }
+.btn-sp-add:active { background:#6a2fd0; }
+.sp-list { margin-top:10px; display:flex; flex-direction:column; gap:6px; }
+.sp-item { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#fff; border:1px solid #e8d9ff; border-radius:8px; padding:8px 10px; font-size:11.5px; color:#555; }
+.sp-item .sp-item-txt strong { color:#7c3aed; }
+.sp-item .sp-item-del { background:none; border:none; color:#ccc; font-size:18px; cursor:pointer; flex-shrink:0; font-family:Arial,sans-serif; }
+.sp-item .sp-item-del:active { color:#c00; }
+.err { font-size:13px; color:#a00; background:#fff0f0; border:1px solid #fcc; border-radius:6px; padding:8px 12px; margin-bottom:10px; display:none; }
+
+/* NAMES SUMMARY BAR (tap to open editor popup) */
+.names-bar { display:flex; gap:8px; padding:12px 14px; background:#fff; border-bottom:1px solid #eee; }
+.names-card { flex:1; display:flex; align-items:center; justify-content:space-between; gap:8px; background:#fafafa; border:1px solid #e8e8e8; border-radius:10px; padding:10px 12px; cursor:pointer; text-align:left; font-family:Arial,sans-serif; }
+.names-card:active { background:#fffbea; border-color:#FFD700; }
+.names-card .nc-title { font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:0.5px; }
+.names-card .nc-sub { font-size:11px; color:#999; margin-top:2px; }
+.names-card .nc-arrow { color:#ccc; font-size:18px; flex-shrink:0; }
+.names-card.gold .nc-title { color:#a67c00; }
+
+/* MODAL POPUP */
+.modal-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:200; }
+.modal-backdrop.on { display:block; }
+.modal-sheet { position:fixed; left:0; right:0; bottom:0; max-height:85vh; background:#fff; border-radius:16px 16px 0 0; z-index:201; display:flex; flex-direction:column; box-shadow:0 -4px 24px rgba(0,0,0,0.2); animation:slideUp 0.2s ease-out; }
+@keyframes slideUp { from { transform:translateY(100%); } to { transform:translateY(0); } }
+.modal-hdr { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid #eee; flex-shrink:0; }
+.modal-hdr .m-title { font-size:14px; font-weight:900; }
+.modal-close { background:#f0f0f0; border:none; border-radius:50%; width:30px; height:30px; font-size:16px; color:#777; cursor:pointer; flex-shrink:0; }
+.modal-close:active { background:#e0e0e0; }
+.modal-body { padding:14px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.modal-done { padding:12px 14px 16px; border-top:1px solid #eee; flex-shrink:0; }
+.modal-done button { width:100%; padding:13px; background:#FFD700; border:none; border-radius:8px; font-size:14px; font-weight:900; cursor:pointer; color:#333; font-family:Arial,sans-serif; }
+.modal-done button:active { background:#e6c200; }
+
+/* Purple variant of modal-done button, used by the Special Day modal */
+.modal-done.purple button { background:#7c3aed; color:#fff; }
+.modal-done.purple button:active { background:#6a2fd0; }
+
+/* CYCLE INFO BOX */
+.cycle-box { background:#f9f9f9; border:1px solid #e8e8e8; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:12px; color:#555; line-height:1.7; display:none; }
+.cycle-box strong { color:#333; }
+.cycle-row { display:flex; justify-content:space-between; border-bottom:1px solid #eee; padding:3px 0; }
+.cycle-row:last-child { border-bottom:none; }
+.cyc-done { color:#2a7a2a; font-weight:700; }
+.cyc-part { color:#e07000; font-weight:700; }
+
+/* PREVIEW */
+#preview-wrap { padding:18px 10px 30px; background:#ddd; }
+#a4 { width:100%; max-width:210mm; margin:0 auto; background:#fff; padding:10mm 8mm; box-shadow:0 4px 20px rgba(0,0,0,0.2); }
+
+/* A4 CONTENT */
+.title-box { border:1.5px solid #aab; background:#eef0f8; text-align:center; padding:7px 10px; margin-bottom:10px; }
+.title-box span { font-size:13px; font-weight:bold; letter-spacing:2px; color:#222; }
+.col-hdr { display:flex; margin-bottom:4px; padding-left:105px; }
+.col-a { font-size:11px; font-weight:900; text-align:left; letter-spacing:1px; }
+.srow  { display:flex; align-items:flex-start; min-height:18px; margin-bottom:1px; border-bottom:0.5px solid #f5f5f5; padding:1.5px 0; }
+.dcell { width:105px; flex-shrink:0; font-size:8.5px; padding-right:3px; line-height:1.5; }
+.sun-am  { color:#2a7a2a; font-weight:bold; }
+.sun-pm  { color:#2244cc; font-weight:bold; padding-left:7px; }
+.sp-lbl  { color:#7c3aed; font-weight:bold; }
+.bul  { color:#2244cc; margin-right:1px; }
+.naud { flex:1; font-size:9px; font-weight:bold; color:#1a1aaa; text-align:left; line-height:1.5; }
+.empty-msg { color:#bbb; font-size:13px; text-align:center; padding:40px 10px; line-height:1.7; }
+
+/* PRINT FOOTER */
+#print-foot { padding:12px 16px 20px; background:#f0f0f0; }
+#print-foot button { width:100%; padding:13px; background:#fff; border:1.5px solid #ccc; border-radius:8px; font-size:14px; cursor:pointer; color:#444; font-family:Arial,sans-serif; }
+.dl-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:8px; }
+.dl-row button { padding:12px 6px; background:#fff; border:1.5px solid #ccc; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; color:#555; font-family:Arial,sans-serif; }
+.dl-row button:active { background:#f0f0f0; }
+.dl-row button:disabled { opacity:0.45; cursor:not-allowed; }
+
+/* PASSWORD GATE */
+#gate-overlay { position:fixed; inset:0; background:#f0f0f0; z-index:999; display:flex; align-items:center; justify-content:center; padding:20px; }
+#gate-box { width:100%; max-width:340px; background:#fff; border-radius:14px; padding:26px 24px; box-shadow:0 8px 30px rgba(0,0,0,0.15); text-align:center; }
+#gate-box h2 { font-size:15px; font-weight:900; color:#222; margin-bottom:6px; }
+#gate-box p { font-size:12px; color:#999; margin-bottom:18px; line-height:1.5; }
+#gate-box input { width:100%; font-size:15px; padding:11px 12px; border:1px solid #ddd; border-radius:8px; background:#fafafa; color:#222; outline:none; font-family:Arial,sans-serif; margin-bottom:10px; -webkit-appearance:none; }
+#gate-box input:focus { border-color:#FFD700; background:#fffbea; }
+#gate-box button { width:100%; padding:13px; background:#FFD700; border:none; border-radius:8px; font-size:14px; font-weight:900; cursor:pointer; color:#333; font-family:Arial,sans-serif; }
+#gate-box button:active { background:#e6c200; }
+#gate-box button:disabled { opacity:0.5; }
+#gate-msg { font-size:12px; margin-top:10px; display:none; }
+#gate-msg.err { color:#a00; display:block; }
+body.locked > *:not(#gate-overlay) { display:none !important; }
+
+/* PRINT */
+@media print {
+  @page { size:A4 portrait; margin:15mm 18mm; }
+  .hdr,.settings,#print-foot,.cycle-box,.names-bar,.modal-backdrop,.menu-dropdown { display:none !important; }
+  body { background:#fff; padding:0; }
+  #preview-wrap { padding:0 !important; background:none !important; }
+  #a4 { width:100% !important; max-width:none !important; box-shadow:none !important; padding:0 !important; }
+  .title-box span { font-size:13pt !important; }
+  .col-a { font-size:12pt !important; }
+  .dcell { font-size:9pt !important; }
+  .naud { font-size:10pt !important; }
+}
+</style>
+</head>
+<body class="locked">
+
+<!-- PASSWORD GATE -->
+<div id="gate-overlay">
+  <div id="gate-box">
+    <h2>Private Access</h2>
+    <p>Enter the shared password to view the schedule.</p>
+    <input type="password" id="gate-pass" placeholder="Password" autocomplete="off" onkeydown="if(event.key==='Enter')checkGate()">
+    <button id="gate-btn" onclick="checkGate()">Unlock</button>
+    <div class="msg-line" id="gate-msg"></div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<div class="hdr">
+  <div>
+    <h1><img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSTITYF26cRtlabq3Fnrp9MnySnSq9Dc5xDXmiizKL4QA&s=10" alt="Logo"> Public Talk Schedule</h1>
+    <p>Pintuyan Co. &mdash; Fair rotation</p>
+  </div>
+  <div class="hdr-right">
+    <div class="badge" id="badge">Cycle: 1</div>
+    <button class="menu-btn" onclick="toggleMenu(event)">&#9776;</button>
+  </div>
+  <div class="menu-dropdown" id="menu-dropdown">
+    <a class="menu-item" href="#"><span class="dot"></span>Announcements</a>
+    <a class="menu-item" href="https://tmenshs.github.io/pintuyandev/#"><span class="dot"></span>Home</a>
+    <a class="menu-item" href="#"><span class="dot"></span>About</a>
+  </div>
+</div>
+
+<!-- NAMES SUMMARY BAR (tap to open editor popup) -->
+<div class="names-bar">
+  <button class="names-card gold" onclick="openNamesModal()">
+    <div>
+      <div class="nc-title">&#127908; Sun AM/PM Public Talk Participants</div>
+      <div class="nc-sub" id="pt-count">0 people</div>
+    </div>
+    <span class="nc-arrow">&#9998;</span>
+  </button>
+</div>
+
+<!-- NAME EDITOR MODAL (popup, hidden until the summary card is tapped) -->
+<div class="modal-backdrop" id="modal-backdrop" onclick="closeNamesModal(event)">
+  <div class="modal-sheet" id="modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-hdr">
+      <div class="m-title">Sun AM/PM Public Talk Participants</div>
+      <button class="modal-close" onclick="closeNamesModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-label">These names rotate for Chairman &mdash; the same person serves both the AM and PM session of a Sunday.</div>
+      <div class="name-list" id="modal-list"></div>
+      <button class="btn-add" id="modal-add" onclick="addName()">&#65291; Add person</button>
+    </div>
+    <div class="modal-done">
+      <button onclick="closeNamesModal()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- SPECIAL DAY MODAL (popup, hidden until the trigger card is tapped) -->
+<div class="modal-backdrop" id="sp-modal-backdrop" onclick="closeSpecialModal(event)">
+  <div class="modal-sheet" id="sp-modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-hdr">
+      <div class="m-title">&#10022; Special Day (unexpected event)</div>
+      <button class="modal-close" onclick="closeSpecialModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="panel-label" style="color:#a78bd6;font-weight:400;">Manually add a one-off day and pick the names yourself.</div>
+
+      <div class="sp-field">
+        <label>Date</label>
+        <input type="date" id="sp-date">
+      </div>
+
+      <div class="sp-field">
+        <label>Chairman</label>
+        <select id="sp-aud"></select>
+      </div>
+
+      <button class="btn-sp-add" onclick="addSpecialDay()">&#43; Add Special Day</button>
+
+      <div class="err" id="err-msg"></div>
+
+      <div class="sp-list" id="sp-list"></div>
+    </div>
+    <div class="modal-done purple">
+      <button onclick="closeSpecialModal()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div class="settings">
+  <div class="field">
+    <label>Schedule Title</label>
+    <input type="text" id="sched-title" value="PUBLIC TALK SCHEDULE">
+  </div>
+  <div class="row2">
+    <div class="field">
+      <label>Start Date</label>
+      <input type="date" id="start-date">
+    </div>
+    <div class="field">
+      <label>Weeks to show</label>
+      <input type="number" id="num-weeks" value="4" min="1" max="20">
+    </div>
+  </div>
+
+  <div class="chip-lbl">Service Days</div>
+  <div class="chips">
+    <label class="chip on-green" id="ch-sun-am"><input type="checkbox" checked onchange="toggleChip(this,'ch-sun-am','green')"><span class="dot2" style="background:#2a7a2a"></span>Sun AM</label>
+    <label class="chip on-blue"  id="ch-sun-pm"><input type="checkbox" checked onchange="toggleChip(this,'ch-sun-pm','blue')"><span class="dot2"  style="background:#2244cc"></span>Sun PM</label>
+  </div>
+
+  <!-- SPECIAL DAY TRIGGER (tap to open editor popup) -->
+  <button class="sp-trigger" onclick="openSpecialModal()">
+    <div>
+      <div class="sp-trigger-title">&#10022; Special Day (unexpected event)</div>
+      <div class="sp-trigger-sub" id="sp-count">No special days added</div>
+    </div>
+    <span class="sp-trigger-arrow">&#9998;</span>
+  </button>
+
+  <button class="btn-gen" onclick="doGenerate()">&#8635; Generate Schedule</button>
+  <div class="btn-pair">
+    <button class="btn-sec" onclick="doReset()">&#8634; Reset to Cycle 1</button>
+    <button class="btn-sec" onclick="window.print()">&#128438; Print / PDF</button>
+  </div>
+
+  <!-- CYCLE TRACKER -->
+  <div class="cycle-box" id="cycle-box"></div>
+
+  <div class="tip">Everyone serves once before anyone repeats &bull; Same Chairman covers AM &amp; PM &bull; Works 100% offline</div>
+</div>
+
+<!-- PREVIEW -->
+<div id="preview-wrap">
+  <div id="a4">
+    <div class="empty-msg">
+      &#128197; Add names above<br>Set your start date<br>
+      Tap <strong>Generate Schedule</strong>
+    </div>
+  </div>
+</div>
+
+<!-- PRINT FOOTER -->
+<div id="print-foot">
+  <button onclick="window.print()">&#128438; Print / Save as PDF</button>
+  <div class="dl-row">
+    <button id="dl-png"  onclick="downloadImage('png')"  disabled>PNG</button>
+    <button id="dl-jpeg" onclick="downloadImage('jpeg')" disabled>JPEG</button>
+    <button id="dl-pdf"  onclick="downloadPDF()"          disabled>PDF</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════
+// PASSWORD GATE — checks against Apps Script using its
+// own dedicated action (checkSchedulePassword), fully
+// separate from the Bulletin's checkPassword action.
+// ═══════════════════════════════════════════════════
+var GATE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwKn7OGet_p0NWMTVURe0VAMTUTpDcSixI8rbEAP7j55AhCx5iJ3kKoGgn3mRinx3nHcQ/exec';
+
+function checkGate(){
+  var pass = document.getElementById('gate-pass').value.trim();
+  var btn  = document.getElementById('gate-btn');
+  var msg  = document.getElementById('gate-msg');
+  msg.className = 'msg-line'; msg.style.display = 'none';
+
+  if (!pass) return;
+
+  btn.disabled = true;
+  var original = btn.textContent;
+  btn.textContent = 'Checking\u2026';
+
+  fetch(GATE_APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ password: pass, action: 'checkSchedulePassword' })
+  })
+    .then(function(r){ return r.text(); })
+    .then(function(raw){
+      var res;
+      try { res = JSON.parse(raw); } catch(e) { res = null; }
+
+      btn.disabled = false;
+      btn.textContent = original;
+
+      var isSuccess = !!(res && (res.success === true || res.success === 'true'));
+
+      if (isSuccess) {
+        unlockSchedule();
+      } else {
+        msg.textContent = (res && res.error) ? res.error : 'Incorrect password.';
+        msg.className = 'msg-line err';
+        msg.style.display = 'block';
+      }
+    })
+    .catch(function(err){
+      btn.disabled = false;
+      btn.textContent = original;
+      msg.textContent = 'Could not reach the server. Check your connection.';
+      msg.className = 'msg-line err';
+      msg.style.display = 'block';
+    });
+}
+
+function unlockSchedule() {
+  sessionStorage.setItem('schedule_unlocked', '1');
+  document.body.classList.remove('locked');
+  var overlay = document.getElementById('gate-overlay');
+  if (overlay) overlay.style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+// If already unlocked earlier this session, skip the gate
+if (sessionStorage.getItem('schedule_unlocked') === '1') {
+  unlockSchedule();
+}
+
+// ═══════════════════════════════════════════════════
+// DOWNLOAD — PNG / JPEG / PDF of the generated schedule
+// ═══════════════════════════════════════════════════
+function captureSchedule() {
+  var el = document.getElementById('a4');
+  return html2canvas(el, { scale:3, backgroundColor:'#ffffff', useCORS:true });
+}
+
+function scheduleFilename(ext) {
+  var d = new Date();
+  var mm = String(d.getMonth() + 1).padStart(2,'0');
+  var dd = String(d.getDate()).padStart(2,'0');
+  return 'public-talk-schedule-' + d.getFullYear() + '-' + mm + '-' + dd + '.' + ext;
+}
+
+function downloadImage(type) {
+  var btn = document.getElementById(type === 'png' ? 'dl-png' : 'dl-jpeg');
+  var originalText = btn.textContent;
+  btn.disabled = true; btn.textContent = '...';
+
+  captureSchedule().then(function(canvas) {
+    var mime = type === 'png' ? 'image/png' : 'image/jpeg';
+    var quality = type === 'jpeg' ? 0.95 : undefined;
+    var dataUrl = canvas.toDataURL(mime, quality);
+
+    var a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = scheduleFilename(type === 'png' ? 'png' : 'jpg');
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    btn.disabled = false; btn.textContent = originalText;
+  }).catch(function(err) {
+    console.error('Download image failed:', err);
+    alert('Could not create the image. Please try again.');
+    btn.disabled = false; btn.textContent = originalText;
+  });
+}
+
+function downloadPDF() {
+  var btn = document.getElementById('dl-pdf');
+  var originalText = btn.textContent;
+  btn.disabled = true; btn.textContent = '...';
+
+  captureSchedule().then(function(canvas) {
+    var imgData = canvas.toDataURL('image/png');
+    var jsPDFCtor = window.jspdf.jsPDF;
+    var pdf = new jsPDFCtor({ orientation:'portrait', unit:'mm', format:'a4' });
+
+    var pageW = pdf.internal.pageSize.getWidth();
+    var pageH = pdf.internal.pageSize.getHeight();
+    var imgW  = pageW;
+    var imgH  = (canvas.height * imgW) / canvas.width;
+
+    if (imgH > pageH) {
+      imgH = pageH;
+      imgW = (canvas.width * imgH) / canvas.height;
+    }
+    var xOff = (pageW - imgW) / 2;
+    var yOff = 0;
+
+    pdf.addImage(imgData, 'PNG', xOff, yOff, imgW, imgH);
+    pdf.save(scheduleFilename('pdf'));
+
+    btn.disabled = false; btn.textContent = originalText;
+  }).catch(function(err) {
+    console.error('Download PDF failed:', err);
+    alert('Could not create the PDF. Please try again.');
+    btn.disabled = false; btn.textContent = originalText;
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// MENU DROPDOWN
+// ═══════════════════════════════════════════════════
+function toggleMenu(evt) {
+  evt.stopPropagation();
+  document.getElementById('menu-dropdown').classList.toggle('on');
+}
+function closeMenu() {
+  document.getElementById('menu-dropdown').classList.remove('on');
+}
+document.addEventListener('click', function(e) {
+  var dd = document.getElementById('menu-dropdown');
+  if (dd.classList.contains('on') && !dd.contains(e.target)) closeMenu();
+});
+
+// ═══════════════════════════════════════════════════
+// DATA  — edit this list freely. This is the single
+// pool used for Sunday AM and PM public talk sessions.
+// ═══════════════════════════════════════════════════
+var ptNames = [
+  'Jedloyd R.','Jemrel B.','Alyn Q.','Remdrant M.',
+  'Jesrel B.','Jotham J.','Robert R.','Alexander P.',
+  'Daveryl Q.','Jasser P.','Rio M.',
+  'Joel J.','Nathaniel A.','William B.','Jerry A.',
+  'John Carlo J.','Vicente M.','Virgilio G.','Abner J. Jr'
+];
+
+var ptPtr    = 0;
+var cycleNum = 1;
+
+var specialDays = [];
+
+var DAYS   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// ═══════════════════════════════════════════════════
+// FAIR PICK — one Chairman per Sunday
+// ═══════════════════════════════════════════════════
+function fairPick(pool, ptr) {
+  var n = pool.length;
+  if (n === 0) return { name:'', newPtr:0, cyclesDone:0 };
+
+  var i = ptr % n;
+  return {
+    name       : pool[i],
+    newPtr     : (ptr + 1) % n,
+    cyclesDone : Math.floor((ptr + 1) / n)
+  };
+}
+
+// ═══════════════════════════════════════════════════
+// NAME EDITOR MODAL
+// ═══════════════════════════════════════════════════
+function openNamesModal() {
+  renderList();
+  document.getElementById('modal-backdrop').classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeNamesModal(evt) {
+  document.getElementById('modal-backdrop').classList.remove('on');
+  document.body.style.overflow = '';
+  populateSpecialSelects();
+}
+
+// ═══════════════════════════════════════════════════
+// SPECIAL DAY MODAL
+// ═══════════════════════════════════════════════════
+function openSpecialModal() {
+  populateSpecialSelects();
+  renderSpecialList();
+  document.getElementById('err-msg').style.display = 'none';
+  document.getElementById('sp-modal-backdrop').classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeSpecialModal(evt) {
+  document.getElementById('sp-modal-backdrop').classList.remove('on');
+  document.body.style.overflow = '';
+}
+
+function updateCounts() {
+  var n = ptNames.filter(function(x) { return x.trim(); }).length;
+  document.getElementById('pt-count').textContent = n + (n === 1 ? ' person' : ' people');
+  populateSpecialSelects();
+  updateSpecialCount();
+}
+
+function updateSpecialCount() {
+  var el = document.getElementById('sp-count');
+  if (!el) return;
+  var n = specialDays.length;
+  el.textContent = n === 0 ? 'No special days added' : (n + (n === 1 ? ' special day added' : ' special days added'));
+}
+
+// ═══════════════════════════════════════════════════
+// RENDER NAME LIST
+// ═══════════════════════════════════════════════════
+function renderList() {
+  var el = document.getElementById('modal-list');
+  if (!el) return;
+  el.innerHTML = '';
+  for (var i = 0; i < ptNames.length; i++) {
+    (function(idx) {
+      var row = document.createElement('div');
+      row.className = 'name-row';
+
+      var handle = document.createElement('span');
+      handle.className = 'drag-handle';
+      handle.innerHTML = '&#9776;';
+
+      var num = document.createElement('span');
+      num.className = 'row-num';
+      num.textContent = idx + 1;
+
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = ptNames[idx];
+      inp.placeholder = 'Enter name\u2026';
+      inp.addEventListener('input', (function(i2) {
+        return function() { ptNames[i2] = this.value; };
+      })(idx));
+
+      var del = document.createElement('button');
+      del.className = 'btn-x';
+      del.textContent = '\u00d7';
+      del.addEventListener('click', (function(i2) {
+        return function() { removeName(i2); };
+      })(idx));
+
+      row.appendChild(handle);
+      row.appendChild(num);
+      row.appendChild(inp);
+      row.appendChild(del);
+      el.appendChild(row);
+    })(i);
+  }
+}
+
+function addName() {
+  ptNames.push('');
+  renderList();
+  updateCounts();
+  setTimeout(function() {
+    var inputs = document.getElementById('modal-list').querySelectorAll('input');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }, 60);
+}
+
+function removeName(i) {
+  ptNames.splice(i, 1);
+  renderList();
+  updateCounts();
+}
+
+// ═══════════════════════════════════════════════════
+// CHIP TOGGLE
+// ═══════════════════════════════════════════════════
+function toggleChip(cb, id, color) {
+  var el = document.getElementById(id);
+  el.classList.remove('on-green','on-blue','on-purple');
+  if (cb.checked) el.classList.add('on-' + color);
+}
+
+// ═══════════════════════════════════════════════════
+// SPECIAL DAY (unexpected event)
+// ═══════════════════════════════════════════════════
+function getPool() {
+  return ptNames.filter(function(n) { return n.trim(); });
+}
+
+function populateSpecialSelects() {
+  var pool = getPool();
+  var audSel = document.getElementById('sp-aud');
+
+  var optsHtml = '<option value="">&mdash; none &mdash;</option>';
+  pool.forEach(function(name) {
+    optsHtml += '<option value="' + escapeAttr(name) + '">' + escapeHtml(name) + '</option>';
+  });
+  audSel.innerHTML = optsHtml;
+}
+
+function escapeHtml(s) {
+  var div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+function escapeAttr(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function addSpecialDay() {
+  var errEl = document.getElementById('err-msg');
+  errEl.style.display = 'none';
+
+  var dateVal = document.getElementById('sp-date').value;
+  var audVal  = document.getElementById('sp-aud').value;
+
+  if (!dateVal) {
+    errEl.textContent = 'Please pick a date for the special day.';
+    errEl.style.display = 'block'; return;
+  }
+  if (!audVal) {
+    errEl.textContent = 'Please choose a Chairman for the special day.';
+    errEl.style.display = 'block'; return;
+  }
+
+  specialDays.push({ date: dateVal, aud: audVal });
+  document.getElementById('sp-aud').value = '';
+  renderSpecialList();
+  updateSpecialCount();
+}
+
+function removeSpecialDay(idx) {
+  specialDays.splice(idx, 1);
+  renderSpecialList();
+  updateSpecialCount();
+}
+
+function renderSpecialList() {
+  var el = document.getElementById('sp-list');
+  el.innerHTML = '';
+  specialDays.forEach(function(sp, idx) {
+    var parts = sp.date.split('-');
+    var d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+    var dateLabel = DAYS[d.getDay()] + '.' + MONTHS[d.getMonth()] + '.' + d.getDate();
+
+    var row = document.createElement('div');
+    row.className = 'sp-item';
+    row.innerHTML =
+      '<span class="sp-item-txt"><strong>' + dateLabel + '</strong> &mdash; ' + escapeHtml(sp.aud) + '</span>' +
+      '<button class="sp-item-del" onclick="removeSpecialDay(' + idx + ')">&times;</button>';
+    el.appendChild(row);
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// SERVICE DAYS BUILDER — Sundays only (AM / PM)
+// ═══════════════════════════════════════════════════
+function buildServiceDays(startISO, weeks) {
+  var sunAm = document.querySelector('#ch-sun-am input').checked;
+  var sunPm = document.querySelector('#ch-sun-pm input').checked;
+  var parts = startISO.split('-');
+  var d = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+  while (d.getDay() !== 0) d.setDate(d.getDate() + 1);
+  var end = new Date(d); end.setDate(end.getDate() + weeks * 7);
+  var days = [];
+  var cur  = new Date(d);
+  while (cur < end) {
+    if (cur.getDay() === 0) {
+      if (sunAm) days.push({ d:new Date(cur), t:'sun-am' });
+      if (sunPm) days.push({ d:new Date(cur), t:'sun-pm' });
+    }
+    cur.setDate(cur.getDate() + 1);
+  }
+  return days;
+}
+
+function fmtDate(d, t) {
+  var base = DAYS[d.getDay()] + '.' + MONTHS[d.getMonth()] + '.' + d.getDate();
+  if (t === 'sun-am') return '<span class="sun-am">'  + base + '- am</span>';
+  if (t === 'sun-pm') return '<span class="bul">&bull;</span><span class="sun-pm">' + base + '- pm</span>';
+  if (t === 'special') return '<span class="sp-lbl">&#10022; ' + base + '</span>';
+  return base;
+}
+
+function sundayKey(d) {
+  return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+}
+
+// ═══════════════════════════════════════════════════
+// GENERATE
+// The same Chairman serves both the AM and PM session
+// of a given Sunday — the pool advances once per
+// Sunday, not once per row.
+// ═══════════════════════════════════════════════════
+function doGenerate() {
+  var errEl = document.getElementById('err-msg');
+  errEl.style.display = 'none';
+
+  var startISO = document.getElementById('start-date').value;
+  if (!startISO) {
+    errEl.textContent = 'Please set a Start Date first.';
+    errEl.style.display = 'block'; return;
+  }
+
+  var ptF = getPool();
+
+  if (!ptF.length) {
+    errEl.textContent = 'Please add at least one name.';
+    errEl.style.display = 'block'; return;
+  }
+
+  var weeks   = parseInt(document.getElementById('num-weeks').value) || 4;
+  var title   = document.getElementById('sched-title').value || "PUBLIC TALK SCHEDULE";
+  var svcDays = buildServiceDays(startISO, weeks);
+
+  specialDays.forEach(function(sp) {
+    var parts = sp.date.split('-');
+    var spDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+    svcDays.push({ d: spDate, t: 'special', spAud: sp.aud });
+  });
+  svcDays.sort(function(a, b) { return a.d.getTime() - b.d.getTime(); });
+
+  if (!svcDays.length) {
+    errEl.textContent = 'No service days selected, and no special days added. Check a service day chip or add a special day.';
+    errEl.style.display = 'block'; return;
+  }
+
+  var localPtPtr = ptPtr;
+  var ptCycles   = 0;
+  var lastKey    = null;
+  var lastName   = '';
+
+  var rows = '';
+
+  for (var i = 0; i < svcDays.length; i++) {
+    var s = svcDays[i];
+    var audName = '';
+
+    if (s.t === 'sun-am' || s.t === 'sun-pm') {
+      var key = sundayKey(s.d);
+
+      if (key === lastKey) {
+        // Same Sunday as the previous row — reuse the same Chairman.
+        audName = lastName;
+      } else {
+        var p = fairPick(ptF, localPtPtr);
+        audName    = p.name;
+        ptCycles  += p.cyclesDone;
+        localPtPtr = p.newPtr;
+        lastKey    = key;
+        lastName   = audName;
+      }
+    } else if (s.t === 'special') {
+      audName = s.spAud || '';
+    }
+
+    rows += '<div class="srow">' +
+      '<div class="dcell">' + fmtDate(s.d, s.t) + '</div>' +
+      '<div class="naud">'  + audName  + '</div>' +
+      '</div>';
+  }
+
+  ptPtr = localPtPtr;
+
+  document.getElementById('badge').textContent = 'Cycle: ' + cycleNum;
+  cycleNum++;
+
+  document.getElementById('a4').innerHTML =
+    '<div class="title-box"><span>' + title + '</span></div>' +
+    '<div class="col-hdr"><div class="col-a">CHAIRMAN</div></div>' +
+    rows;
+
+  showCycleTracker(ptF, localPtPtr);
+
+  document.getElementById('dl-png').disabled  = false;
+  document.getElementById('dl-jpeg').disabled = false;
+  document.getElementById('dl-pdf').disabled  = false;
+
+  document.getElementById('preview-wrap').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+// ═══════════════════════════════════════════════════
+// CYCLE TRACKER
+// ═══════════════════════════════════════════════════
+function showCycleTracker(ptF, ptr) {
+  var box = document.getElementById('cycle-box');
+  if (!ptF.length) { box.style.display='none'; return; }
+
+  function queueStatus(pool, p, label) {
+    if (!pool.length) return '';
+    var served   = p % pool.length;
+    var total    = pool.length;
+    var nextName = pool[p % pool.length];
+    var pct      = Math.round((served / total) * 100);
+    var status   = (p % pool.length === 0 && p > 0)
+      ? '<span class="cyc-done">&#10003; Full cycle done</span>'
+      : '<span class="cyc-part">' + served + '/' + total + ' served (' + pct + '%)</span>';
+    return '<div class="cycle-row"><strong>' + label + '</strong><span>Next up: <em>' + nextName + '</em></span>' + status + '</div>';
+  }
+
+  var html = '<strong>Rotation Progress</strong><br><br>';
+  html += queueStatus(ptF, ptr, 'Public Talk group');
+  box.innerHTML = html;
+  box.style.display = 'block';
+}
+
+// ═══════════════════════════════════════════════════
+// RESET
+// ═══════════════════════════════════════════════════
+function doReset() {
+  ptPtr = 0; cycleNum = 1;
+  document.getElementById('badge').textContent = 'Cycle: 1';
+  document.getElementById('cycle-box').style.display = 'none';
+  document.getElementById('a4').innerHTML =
+    '<div class="empty-msg">Rotation reset to Cycle 1.<br>Tap Generate to start from person #1.</div>';
+  document.getElementById('dl-png').disabled  = true;
+  document.getElementById('dl-jpeg').disabled = true;
+  document.getElementById('dl-pdf').disabled  = true;
+}
+
+// ═══════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════
+window.onload = function() {
+  updateCounts();
+  var today = new Date();
+  var mm = String(today.getMonth() + 1).padStart(2,'0');
+  var dd = String(today.getDate()).padStart(2,'0');
+  document.getElementById('start-date').value = today.getFullYear() + '-' + mm + '-' + dd;
+  document.getElementById('sp-date').value = today.getFullYear() + '-' + mm + '-' + dd;
+  populateSpecialSelects();
+  renderSpecialList();
+  updateSpecialCount();
+};
+</script>
+</body>
+</html>
